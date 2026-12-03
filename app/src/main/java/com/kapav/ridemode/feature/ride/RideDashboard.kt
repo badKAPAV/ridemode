@@ -1,15 +1,15 @@
 package com.kapav.ridemode.feature.ride
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.heightIn
@@ -65,14 +65,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kapav.ridemode.core.database.PageWithWidgets
 import com.kapav.ridemode.core.ui.theme.RideUiTokens
-import com.kapav.ridemode.core.ui.theme.RideThinTitleFontFamily
 import com.kapav.ridemode.data.RidePreferences
 import com.kapav.ridemode.data.MusicAction
 import com.kapav.ridemode.data.MusicSessionState
@@ -109,10 +107,25 @@ fun RideDashboard(
     resumeCounter: Int,
     mapControllerFor: (String) -> GoogleMapsController,
     onRequestMapLocation: () -> Unit,
+    incomingTarget: Pair<String, Long>? = null,
+    incomingBusy: Boolean = false,
+    pagesLoaded: Boolean = true,
+    incomingRequest: Long? = null,
+    onPresentIncoming: (String?) -> Unit = {},
     onSaverChange: (Boolean) -> Unit,
     onEndRide: () -> Unit
 ) {
-    val enabledPages = remember(pages) { pages.filter { it.page.enabled } }
+    val savedPages = remember(pages) { pages.filter { it.page.enabled } }
+    val importedId = incomingTarget?.first
+    val importedController = importedId?.let(mapControllerFor)
+    val importedState = importedController?.state?.collectAsState()?.value
+    val temporaryPage = importedId != null && savedPages.none { page -> page.widgets.firstOrNull {
+        it.visible && it.typeId == "google_maps" }?.id == importedId } &&
+        (importedState?.expanded == true || importedState?.stage in listOf(MapStage.STARTING, MapStage.NAVIGATING, MapStage.STOPPING))
+    val enabledPages = if (temporaryPage) savedPages + com.kapav.ridemode.core.database.PageWithWidgets(
+        com.kapav.ridemode.core.database.RidePage("incoming-location-page", "Shared location", Int.MAX_VALUE, true),
+        listOf(com.kapav.ridemode.core.database.WidgetInstance(importedId!!, "incoming-location-page", "google_maps",
+            0, 0, maxColumns, minOf(maxRows, 24), 4, 4, true))) else savedPages
     val pager = rememberPagerState(pageCount = { enabledPages.size.coerceAtLeast(1) })
     val pagerScope = rememberCoroutineScope()
     val currentMapWidget = enabledPages.getOrNull(pager.settledPage)?.widgets
@@ -120,9 +133,19 @@ fun RideDashboard(
     val currentMapController = remember(currentMapWidget?.id) {
         currentMapWidget?.id?.let(mapControllerFor)
     }
+    LaunchedEffect(incomingRequest, pages, pagesLoaded) {
+        if (incomingRequest != null && pagesLoaded) onPresentIncoming(currentMapWidget?.id)
+    }
+    LaunchedEffect(incomingTarget, enabledPages.map { it.page.id }) {
+        incomingTarget?.first?.let { id ->
+            val index = enabledPages.indexOfFirst { page -> page.widgets.any { it.id == id && it.visible && it.typeId == "google_maps" } }
+            if (index >= 0) pager.scrollToPage(index)
+            else if (pager.currentPage >= enabledPages.size && enabledPages.isNotEmpty()) pager.scrollToPage(enabledPages.lastIndex)
+        }
+    }
     val currentMapState = currentMapController?.state?.collectAsState()?.value
     val mapExpanded = currentMapState?.expanded == true
-    val mapSearchOpen = currentMapState?.stage == MapStage.SEARCH || currentMapState?.stage == MapStage.RESOLVING ||
+    val mapSearchOpen = incomingBusy || currentMapState?.stage == MapStage.SEARCH || currentMapState?.stage == MapStage.RESOLVING ||
         currentMapState?.stopConfirmationSeconds != null || currentMapState?.stage == MapStage.STOPPING
     BackHandler(mapExpanded || currentMapState?.stopConfirmationSeconds != null) { currentMapController?.back() }
     var saver by remember { mutableStateOf(false) }
@@ -138,7 +161,7 @@ fun RideDashboard(
     }
     val context = LocalContext.current
     BackHandler(endRideDeadline != null) { endRideDeadline = null }
-    LaunchedEffect(resumeCounter, inPip) {
+    LaunchedEffect(resumeCounter, inPip, incomingTarget, incomingBusy) {
         saver = false
         interactionCount++
         endRideDeadline = null
@@ -200,48 +223,50 @@ fun RideDashboard(
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().height(RideUiTokens.rideRailHeight)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow,
-                        RoundedCornerShape(RideUiTokens.panelCorner)),
-                    horizontalArrangement = Arrangement.spacedBy(RideUiTokens.rideRailGap),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    RideEndButton(onClick = {
-                        if (endRideDeadline == null) {
-                            endRideDeadline = SystemClock.elapsedRealtime() + CONFIRMATION_TIMEOUT_SECONDS * 1_000L
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val density = LocalDensity.current
+                    val viewportWidth = with(density) { maxWidth.roundToPx() }
+                    val gap = with(density) { RideUiTokens.rideRailGroupGap.roundToPx() }
+                    val minimumPages = with(density) { RideUiTokens.minimumTouchTarget.roundToPx() }
+                    androidx.compose.ui.layout.Layout(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()).height(RideUiTokens.rideRailHeight),
+                        content = {
+                            RidePageIndicators(enabledPages, pager.settledPage, !mapExpanded,
+                                preferences.reducedMotion) { index ->
+                                pagerScope.launch { pager.animateScrollToPage(index) }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(RideUiTokens.rideRailGroupGap),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                RideRailTimeDate()
+                                RideRailBattery()
+                                if (mapExpanded) RideIconRailButton(PhosphorIcons.Fill.GridFour, null,
+                                    contentDescription = "Restore widget grid",
+                                    onClick = { currentMapController?.collapse() })
+                                if (preferences.showMapsShortcut) RideIconRailButton(PhosphorIcons.Fill.MapPin, "Maps",
+                                    onClick = { openExternalMaps(context) }, contentDescription = "Open Google Maps app")
+                                RideIconRailButton(PhosphorIcons.Fill.Microphone, null,
+                                    contentDescription = "Assistant unavailable",
+                                    secondary = true, enabled = false,
+                                    onClick = {})
+                                RideEndButton(onClick = {
+                                    if (endRideDeadline == null) {
+                                        endRideDeadline = SystemClock.elapsedRealtime() + CONFIRMATION_TIMEOUT_SECONDS * 1_000L
+                                    }
+                                })
+                            }
                         }
-                    })
-                    if (mapExpanded) RideIconRailButton(PhosphorIcons.Fill.GridFour, null,
-                        contentDescription = "Restore widget grid",
-                        onClick = { currentMapController?.collapse() })
-                    AnimatedContent(
-                        targetState = pager.currentPage,
-                        modifier = Modifier.weight(1f),
-                        transitionSpec = {
-                            val duration = if (preferences.reducedMotion) 0 else RideUiTokens.pageIndicatorTransitionMillis
-                            val forward = targetState > initialState
-                            slideInHorizontally(tween(duration)) { if (forward) it / 3 else -it / 3 } togetherWith
-                                slideOutHorizontally(tween(duration)) { if (forward) -it / 3 else it / 3 }
-                        },
-                        label = "Ride page indicator"
-                    ) { index ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            PageIndicatorLabel(enabledPages.getOrNull(index - 1)?.page?.name, false,
-                                enabled = !mapExpanded,
-                                modifier = Modifier.weight(1f)) { pagerScope.launch { pager.animateScrollToPage(index - 1) } }
-                            PageIndicatorLabel(enabledPages.getOrNull(index)?.page?.name, true,
-                                enabled = !mapExpanded,
-                                modifier = Modifier.weight(1.4f)) { pagerScope.launch { pager.animateScrollToPage(index) } }
-                            PageIndicatorLabel(enabledPages.getOrNull(index + 1)?.page?.name, false,
-                                enabled = !mapExpanded,
-                                modifier = Modifier.weight(1f)) { pagerScope.launch { pager.animateScrollToPage(index + 1) } }
+                    ) { children, constraints ->
+                        // Measure controls first; the capsule receives every remaining pixel.
+                        val trailing = children[1].measure(constraints.copy(minWidth = 0,
+                            maxWidth = androidx.compose.ui.unit.Constraints.Infinity))
+                        val width = maxOf(viewportWidth, trailing.width + gap + minimumPages)
+                        val capsule = children[0].measure(androidx.compose.ui.unit.Constraints.fixed(
+                            width - trailing.width - gap, constraints.maxHeight))
+                        layout(width, constraints.maxHeight) {
+                            capsule.placeRelative(0, 0)
+                            trailing.placeRelative(width - trailing.width, (constraints.maxHeight - trailing.height) / 2)
                         }
                     }
-                    if (preferences.showMapsShortcut) RideIconRailButton(PhosphorIcons.Fill.MapPin, "Maps",
-                        onClick = { openExternalMaps(context) }, contentDescription = "Open Google Maps app")
-                    RideIconRailButton(PhosphorIcons.Fill.Microphone, null,
-                        contentDescription = "Assistant unavailable",
-                        secondary = true, enabled = false,
-                        onClick = {})
                 }
             }
             AnimatedVisibility(visible = saver,
@@ -284,21 +309,6 @@ fun RideDashboard(
 }
 
 @Composable
-private fun PageIndicatorLabel(name: String?, current: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = name != null && enabled,
-        modifier = modifier.heightIn(min = RideUiTokens.minimumTouchTarget)
-            .semantics { contentDescription = if (current) "Current page ${name.orEmpty()}" else "Go to page ${name.orEmpty()}" },
-        colors = ButtonDefaults.textButtonColors(containerColor = Color.Transparent),
-        contentPadding = PaddingValues(horizontal = RideUiTokens.widgetPadding, vertical = 0.dp)) {
-        Text(name.orEmpty(), color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (current)
-            RideUiTokens.pageIndicatorCurrentOpacity else RideUiTokens.pageIndicatorAdjacentOpacity),
-            style = if (current) MaterialTheme.typography.titleMedium else
-                MaterialTheme.typography.titleMedium.copy(fontFamily = RideThinTitleFontFamily, fontWeight = FontWeight.Light),
-            textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
 private fun RideIconRailButton(
     icon: ImageVector, label: String?, onClick: () -> Unit,
     enabled: Boolean = true, secondary: Boolean = false, contentDescription: String = label ?: ""
@@ -308,15 +318,17 @@ private fun RideIconRailButton(
             .then(if (label == null) Modifier.size(RideUiTokens.rideRailHeight) else Modifier)
             .semantics { this.contentDescription = contentDescription },
         shape = RoundedCornerShape(RideUiTokens.rideButtonCorner),
-        colors = if (secondary) ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.secondary,
-            contentColor = MaterialTheme.colorScheme.onSecondary
-        ) else ButtonDefaults.buttonColors(),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color.Transparent,
+            contentColor = if (secondary) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = RideUiTokens.disabledRailContentOpacity)
+        ),
         contentPadding = PaddingValues(horizontal = RideUiTokens.contentGap, vertical = 0.dp)) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(RideUiTokens.iconSize))
         if (label != null) {
             Spacer(Modifier.size(RideUiTokens.widgetPadding))
-            Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -331,8 +343,7 @@ private fun RideEndButton(onClick: () -> Unit) {
         Icon(PhosphorIcons.Regular.X, contentDescription = null,
             modifier = Modifier.size(RideUiTokens.iconSize))
         Spacer(Modifier.size(RideUiTokens.widgetPadding))
-        Text("End\nride", style = MaterialTheme.typography.titleSmall,
-            textAlign = TextAlign.Center, maxLines = 2, lineHeight = 18.sp)
+        Text("END", style = rideRailTextStyle(), maxLines = 1, softWrap = false)
     }
 }
 

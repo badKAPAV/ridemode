@@ -15,12 +15,15 @@ Ridemode turns your Android phone into an intelligent, glove-friendly motorcycle
 
 ## ⚡ Highlights
 
+- **Permission Readiness**: Home shows compact swipeable permission/feature tiles with circular completion and a forward-review arrow. Details scroll in a dialog while its Grant permission button stays pinned at the bottom and opens Android Settings. It hides when all applicable access is granted; X hides it until the app is removed from Recents and reopened as a new task. Call-log restrictions are explained honestly; sideloading alone does not guarantee a grant.
 - **Home Menu Grid**: The original Home hero and neutral menu-card styling, with the four lower options arranged in a grid that adapts to width and text size.
+- **Ride Status Bar**: Page names use all remaining space in a capsule, with full labels and smooth settled-page scrolling; long lists scroll without ellipsis. Right-aligned time/subdued date, smaller vertical battery icon (lightning while charging), percentage, Maps and the single-line End label use the same 26 sp condensed Roboto Flex style as the clock. Optional Maps and the disabled assistant mic remain. Status and controls sit directly on the page background with transparent button fills. Narrow screens can scroll the bar.
+- **Ride Theme**: Settings → Ride display → Ride theme offers Light, Dark and System using Material 3 Expressive controls. Selection persists and applies to the dashboard and landscape editor preview. Dark remains the default; OLED idle stays black. Home/Settings follow Android, and native map styling remains SDK-owned. Phone visual acceptance is pending.
 - **Customizable Landscape Dashboard**: Organize your cockpit across multiple pages on a device-wide grid with square cells (minimum 6 rows × 12 columns). Drag, resize, add, duplicate, and reorder widgets with live visual feedback.
 - **12 Specialized Ride Widgets**: High-contrast, glanceable widgets tailored for riding—from live GPS speed to integrated Google Maps navigation, media controls, weather, and emergency contacts.
 - **Glove-Friendly Touch Targets & Safe Confirmations**: Critical actions (ending a ride, placing emergency calls, stopping navigation) use large 80–96 dp touch targets paired with container-free confirmation content fading in and out over a dimmed screen/widget (immediate with Reduce motion) and an animated 5-second countdown to prevent accidental touches on bumpy roads.
 - **AOD Battery Saver**: An ambient true-black (`#000000`) screen with configurable idle timeout (15–300s) displays time, live music, battery, and weather while minimizing power draw on AMOLED screens. OLED idle automatically dims the Ride window and its content; **Dim screen** makes it substantially darker. First touch safely wakes the screen and restores normal brightness.
-- **Ride Continuity**: Seamless backgrounding via system Picture-in-Picture (PiP) and an ongoing Ride notification with Android Live Update promotion so you never lose your dashboard state.
+- **Ride Continuity**: Home minimization uses system PiP auto-entry on Android 12+ and guarded legacy entry on Android 8–11, with an ongoing Open/End Ride notification. Broad system PiP requests no longer directly shrink Ride on Android 12+; the background-call-end fix awaits phone acceptance. Android Live Update promotion remains system-controlled.
 
 | Ride Safety Intro Animation | Essentials Multi-Widget Dashboard |
 |:---:|:---:|
@@ -36,13 +39,13 @@ Ridemode includes 12 active widget types designed specifically for landscape mot
 | Widget | Description & Capabilities | Sizing (Min / Default / Max) |
 |---|---|---|
 | **Speedometer** | Live foreground GPS velocity with adaptive number sizing, unit selection (km/h or mph), and satellite fix indicators. No speed history is ever stored. | 1×1 / 3×3 / Full Grid |
-| **Google Maps Navigation** | Full in-app turn-by-turn navigation powered by the Google Maps Navigation SDK and Places API (New). Features India-aware Places search, map-pin destination selection, route overview, remaining time/distance/ETA footer, turn guidance header, and voice volume controls. | 4×4 / 6×4 / Full Grid |
+| **Google Maps Navigation** | Idle mode explicitly initializes as a normal map before native creation and follows current location at zoom 17. Browsing the map pauses following until the widget GPS button recenters and resumes tracking; full in-app turn-by-turn navigation powered by the Google Maps Navigation SDK and Places API (New). Features India-aware Places search, map-pin destination selection, route overview, remaining time/distance/ETA footer, turn guidance header, and voice volume controls. | 4×4 / 6×4 / Full Grid |
 | **Turn Guidance** | Passive, notification-derived direction cues captured from ongoing navigation apps (e.g., background Google Maps). Features oversized Phosphor Bold maneuver arrows, distance to turn, arrival time, and a 5-second tap confirmation to open Google Maps. | 4×4 / 7×4 / 7 × Grid Height |
 | **Music Player** | Seamless control over your active Android media session (Spotify, YouTube Music, etc.). Displays track title, artist, live album artwork, playback progress bar, and animated play/pause buttons. Song and artist retain size-based typography; overflowing lines marquee only while playing, with faded edges and a one-second initial/repeat pause. Tapping artwork or details when music is playing confirms before opening the active player; when no music is playing, it opens the system "Open with" chooser sheet for all music player apps on the device. | 5×4 / 8×4 / 12×12 (Square/Landscape) |
 | **Volume Control** | Dynamic-color segmented volume bar controlling `AudioManager.STREAM_MUSIC`. Synchronizes instantly with device hardware volume buttons and Bluetooth intercom controls. | 2×1 (or 1×2) / 4×1 / Full Width × 24 |
 | **Clock & Weather** | Large glanceable local time and date. At 3 or more rows, it automatically includes live weather forecasts, temperature, and condition icons fetched via Open-Meteo with an intelligent 2-hour offline cache. | 2×1 / 4×3 / 12×24 |
 | **Battery Status** | Horizontal or vertical segmented battery gauge displaying live system charge percentage and charging status, designed to fit cleanly along dashboard edges. | 2×4 (or 4×2) / 4×2 / 12×24 |
-| **SOS Emergency Contacts** | Quick-dial up to 6 custom emergency contacts with personalized photos/initials. Requires explicit confirmation before initiating a call to prevent pocket dials. | 2×2 / 6×3 / 12×6 |
+| **SOS Emergency Contacts** | Quick-dial up to 6 custom emergency contacts with personalized photos/initials. Calls directly after explicit confirmation and call permission, including existing contacts. Emergency numbers and denied permission use the dialer. | 2×2 / 6×3 / 12×6 |
 | **Recent Calls** | Displays your 5 most recent phone calls with contact names, timestamps, and one-tap confirmed redialing. | 4×5 / 6×5 / Full Grid |
 | **Notifications Feed** | Scrollable feed of active Android notifications prioritizing messages and urgent alerts with sender avatars and timestamps. Includes a quick Privacy mode switch to mask sensitive details. | 4×5 / 6×5 / Full Grid |
 | **Voice Assistant** | High-visibility one-tap launcher that triggers your phone's configured default voice assistant (Google Assistant, Gemini, etc.) without requiring microphone permissions in Ridemode. | 2×1 / 3×2 / 6×3 |
@@ -64,6 +67,12 @@ Ridemode features an interactive landscape dashboard editor that lets riders tai
 - **Single-Widget Displacement**: Move a widget into an occupied position, and the existing widget automatically shifts to the nearest available space.
 
 ---
+
+### Open shared locations in RideMode
+
+RideMode now accepts supported location Open with intents and text/plain Share from messaging/location apps. Coordinates open the embedded Maps Current location → destination confirmation; addresses require a matching place selection. Only Start ride requests a route. Existing guidance requires replacement confirmation. When no eligible Maps widget exists, a temporary Maps page is shown without changing saved layouts.
+
+Supported inputs include geo/google.navigation, recognized Google Maps search/place/directions URLs and allowlisted HTTPS Maps short links. Short links and Places lookup require network; embedded navigation retains the API/billing/location prerequisites below. Android/source-app defaults can bypass Open with, especially for Google-owned HTTPS links; use Share → RideMode when available. Unsupported or unresolved input offers feedback/retry/search. Source-app chooser and active-guidance acceptance remain pending; see [incoming-location task](tasks/M2-INCOMING-LOCATION.md).
 
 ## 🗺️ Google Maps Widget & API Key Setup
 
@@ -167,7 +176,7 @@ PLACES_API_KEY=insert_google_places_api_key
 ### First Run & Setup
 
 1. **Launch Ridemode** on your phone.
-2. **Grant Permissions**: Go to **Settings → Access and Privacy** to configure permissions:
+2. **Grant Permissions**: Review Home’s permission setup tiles for progress, data explanations and Android grant/settings controls. You can also use **Settings → Access and Privacy**:
    - **Location**: Required for the live Speedometer, local weather updates, and Google Maps navigation.
    - **Notification Listener Access**: Required for the Music widget (reading active media sessions) and Turn Guidance (parsing external navigation notifications).
    - **Phone & Call Log** *(optional)*: Required if you wish to use the Recent Calls widget and direct one-touch dialing.
@@ -194,7 +203,7 @@ Ridemode is built with rider privacy and offline reliability in mind:
 | `NotificationListenerService` | Allows the Music widget to display track metadata/artwork from your local media player, and allows Turn Guidance to read incoming navigation cues. All processing occurs locally on-device. |
 | `READ_CALL_LOG` & `CALL_PHONE` | Optional; used strictly to populate the 5 most recent calls in the Calls widget and initiate user-confirmed calls from SOS and Recents. (Note: Due to Google Play policies regarding call log access, releases containing this feature are intended for direct APK installation). |
 | `POST_NOTIFICATIONS` | Displays the ongoing Ride status notification and allows system Live Update promotion so Ride controls remain accessible when minimized. |
-| `INTERNET` | Used strictly for Google Maps navigation tiles, Places search, and Open-Meteo weather fetches. Core pages, speedometer, media controls, and dashboard layouts work 100% offline. |
+| `INTERNET` | Used for Google Maps navigation tiles, Places search, allowlisted Maps short-link resolution, and Open-Meteo weather fetches. Core pages, speedometer, media controls, and dashboard layouts work 100% offline. |
 
 ---
 
@@ -229,9 +238,10 @@ bash scripts/verify-docs.sh
 ```
 
 ### Last Verified Build Result
-- **Status**: **PASS** (Exit Code: 0) on 2026-11-20
+- **Status**: **PASS** (Exit Code: 0) on 2026-12-01
 - **Environment**: Android Studio JBR 21, Android SDK API 36, Navigation SDK 6.3.3, Kotlin 2.1.21
-- **Suite**: 55 JVM unit tests passed, Android Lint passed, debug APK successfully assembled.
+- **Build**: 85 JVM tests passed with zero failures/errors; Android lint passed; debug and device-test APKs assembled. Final command used `--offline --no-daemon --max-workers=1 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug` (94 tasks, 1m4s, exit 0). One worker avoids the observed lint/Kapt generated-stub race.
+- **Pixel 8a**: the final 12-test incoming-location/native-map/recreation suite passes (22.311s, exit 0), including task-reused intent handling and actionable Places failure recovery. The user-supplied WhatsApp short link resolves to the correct coordinate review. Explicit Start successfully entered live SDK guidance after the user personally acknowledged the first-use Google notice; replacement timeout preserved guidance and confirmed replacement stopped it and returned to review without another automatic route. App/test updates preserved data. Address-only lookup currently receives Places REQUEST_DENIED (9011); the app shows an authorization/setup message with retry/search/cancel. Google Cloud API enablement and key restrictions need checking. Actual WhatsApp/Messages chooser/default UI, denied/offline/PiP intake and physical arrival remain pending. See [incoming-location task](tasks/M2-INCOMING-LOCATION.md).
 
 ---
 

@@ -13,7 +13,6 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
-import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -35,6 +34,7 @@ import com.google.android.libraries.places.api.model.Place
 import com.google.android.libraries.places.api.net.FetchPlaceRequest
 import com.google.android.libraries.places.api.net.FindAutocompletePredictionsRequest
 import com.google.android.libraries.places.api.net.PlacesClient
+import com.kapav.ridemode.core.ui.theme.RideUiTokens
 import com.kapav.ridemode.BuildConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,9 +107,10 @@ class GoogleMapsController internal constructor(private val context: Context,
     private var progressListener: Navigator.RemainingTimeOrDistanceChangedListener? = null
     private var map: GoogleMap? = null
     private var mapBottomInset = 0
-    private var locationSignal: CancellationSignal? = null
     private var legacyLocationListener: LocationListener? = null
     private var locationTimeout: Runnable? = null
+    private val idleTracking = IdleMapTracking()
+    private var idleLocationPaused = false
     private var locationGeneration = 0
     private val locationManager = context.getSystemService(LocationManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
@@ -131,8 +132,15 @@ class GoogleMapsController internal constructor(private val context: Context,
 
     fun onNavigationUiChanged(view: com.google.android.libraries.navigation.NavigationView, enabled: Boolean) {
         if (!isCurrentView(view)) return
-        // SDK callbacks can be synchronous and repeated. Never rebuild/recenter from this callback.
-        handler.post { if (isCurrentView(view) && !enabled) checkNavigationEnded() }
+        // SDK callbacks can be synchronous. Reconcile after the callback, without resetting the
+        // camera or touching another widget's guidance. Old views must not affect their replacement.
+        handler.post {
+            if (!isCurrentView(view)) return@post
+            if (!enabled) checkNavigationEnded()
+            val navigating = _state.value.stage == MapStage.NAVIGATING
+            if (enabled != navigating)
+                updatePresentation(view, _state.value.expanded, navigating)
+        }
     }
 
     private fun restoreIdleMap() {
@@ -143,7 +151,7 @@ class GoogleMapsController internal constructor(private val context: Context,
             withMap { it.stopAnimation() }
             // Navigation SDK does not support custom LocationSource. Keep its normal source.
             enableLocationOnMap()
-            recenter()
+            startIdleFollowing()
         } finally { restoringIdle = false }
     }
 
@@ -158,6 +166,7 @@ class GoogleMapsController internal constructor(private val context: Context,
 
     fun refreshPermission() {
         if (finished) return
+        idleLocationPaused = false
         checkNavigationEnded()
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
@@ -165,7 +174,7 @@ class GoogleMapsController internal constructor(private val context: Context,
             message = if (granted && _state.value.message == "Precise location is needed") null else _state.value.message)
         if (granted) {
             enableLocationOnMap()
-            if (map != null && _state.value.stage == MapStage.IDLE) recenter()
+            if (map != null && _state.value.stage == MapStage.IDLE) startIdleFollowing()
         } else {
             cancelLocationLookup()
             enableLocationOnMap()
@@ -194,13 +203,24 @@ class GoogleMapsController internal constructor(private val context: Context,
     fun attachMap(view: com.google.android.libraries.navigation.NavigationView, googleMap: GoogleMap) {
         if (!isCurrentView(view)) return
         map = googleMap
+        // Native readiness/restored state can arrive after the initial presentation request.
+        updatePresentation(view, _state.value.expanded, _state.value.stage == MapStage.NAVIGATING)
         if (_state.value.message == "Reloading map…") _state.value = _state.value.copy(message = null)
         withMap { target ->
             target.setPadding(0, 0, 0, mapBottomInset)
             target.setOnMapClickListener { if (!finished && map === target && !_state.value.expanded) expand() }
+            target.setOnCameraMoveStartedListener { reason ->
+                if (!finished && map === target && idleTracking.onCameraMoveStarted(
+                        idle = _state.value.stage == MapStage.IDLE,
+                        userGesture = reason == GoogleMap.OnCameraMoveStartedListener.REASON_GESTURE)) {
+                    // Do not move/stop the camera inside this callback; let the gesture finish.
+                    cancelLocationLookup()
+                    _state.value = _state.value.copy(message = null)
+                }
+            }
         }
         enableLocationOnMap()
-        if (_state.value.hasPreciseLocation && _state.value.stage == MapStage.IDLE) recenter()
+        if (_state.value.hasPreciseLocation && _state.value.stage == MapStage.IDLE) startIdleFollowing()
         if (_state.value.stage == MapStage.NAVIGATING) followNavigation()
     }
 
@@ -208,6 +228,7 @@ class GoogleMapsController internal constructor(private val context: Context,
         if (map === googleMap) {
             map = null
             runCatching { googleMap.setOnMapClickListener(null) }
+            runCatching { googleMap.setOnCameraMoveStartedListener(null) }
             cancelLocationLookup()
         }
     }
@@ -251,18 +272,44 @@ class GoogleMapsController internal constructor(private val context: Context,
         expanded: Boolean, navigating: Boolean) {
         if (!isCurrentView(view)) return
         try {
-            if (view.isNavigationUiEnabled != navigating) view.setNavigationUiEnabled(navigating)
+            // Before creation the reported flag is false even when no idle request is queued.
+            // Always send the desired mode so SDK initialization cannot choose its own default.
+            view.setNavigationUiEnabled(navigating)
             view.setHeaderEnabled(navigating && expanded)
             view.setRecenterButtonEnabled(navigating && expanded)
         } catch (error: RuntimeException) { Log.w("RidemodeMaps", "Map presentation update failed", error) }
     }
 
     fun pauseIdleLocationLookup() {
+        idleLocationPaused = true
         cancelLocationLookup()
         dismissStopConfirmation()
     }
 
     fun expand() { _state.value = _state.value.copy(expanded = true) }
+
+    /** External intake only selects a destination; routing remains exclusively in startNavigation. */
+    internal fun importDestination(destination: com.kapav.ridemode.feature.ride.IncomingDestination): Boolean {
+        if (finished || _state.value.stage in listOf(MapStage.STARTING, MapStage.NAVIGATING, MapStage.STOPPING)) return false
+        when (destination) {
+            is com.kapav.ridemode.feature.ride.IncomingDestination.Point -> {
+                cancelSearch()
+                cancelLocationLookup()
+                dismissStopConfirmation()
+                _state.value = _state.value.copy(stage = MapStage.SELECTED, expanded = true,
+                    destination = MapPrediction("", destination.label, "Shared location",
+                        LatLng(destination.latitude, destination.longitude)), editingField = null,
+                    query = "", predictions = emptyList(), searching = false, message = null)
+            }
+            is com.kapav.ridemode.feature.ride.IncomingDestination.Search -> {
+                openSearch()
+                editField(MapSearchField.TO)
+                if (destination.query.isNotBlank()) editQuery(destination.query)
+            }
+            else -> return false
+        }
+        return true
+    }
 
     fun openSearch() {
         if (_state.value.stage in listOf(MapStage.STARTING, MapStage.NAVIGATING, MapStage.STOPPING)) return
@@ -401,7 +448,7 @@ class GoogleMapsController internal constructor(private val context: Context,
                 _state.value = GoogleMapsState(hasPreciseLocation = _state.value.hasPreciseLocation,
                     voiceMode = _state.value.voiceMode, mapRevision = _state.value.mapRevision,
                     mapUnavailable = _state.value.mapUnavailable)
-                recenter()
+                startIdleFollowing()
             }
             else -> _state.value = _state.value.copy(expanded = false)
         }
@@ -643,116 +690,84 @@ class GoogleMapsController internal constructor(private val context: Context,
             System.currentTimeMillis() + estimate.seconds * 1_000L))
     }
 
+    /** Explicit widget GPS action resumes following after manual map browsing. */
     fun recenter() {
-        if (!_state.value.hasPreciseLocation || _state.value.stage != MapStage.IDLE) return
+        if (_state.value.stage != MapStage.IDLE || finished) return
+        idleTracking.recenter()
+        startIdleFollowing()
+    }
+
+    /** Lifecycle/search restoration resumes subscriptions only while following is still wanted. */
+    private fun startIdleFollowing() {
+        if (!_state.value.hasPreciseLocation || _state.value.stage != MapStage.IDLE || finished || idleLocationPaused || !idleTracking.following) return
         val target = map ?: return
         cancelLocationLookup()
         val generation = locationGeneration
+        var newestFix = -1L
+        var hasFix = false
+        fun current() = !finished && !idleLocationPaused && idleTracking.following && generation == locationGeneration && map === target &&
+            _state.value.stage == MapStage.IDLE && _state.value.hasPreciseLocation
+        fun accept(fix: Location) {
+            if (!current() || !acceptIdleMapFix(fix.elapsedRealtimeNanos,
+                    SystemClock.elapsedRealtimeNanos(), newestFix)) return
+            newestFix = fix.elapsedRealtimeNanos
+            hasFix = true
+            locationTimeout?.let(handler::removeCallbacks)
+            locationTimeout = null
+            withMap { value -> value.moveCamera(CameraUpdateFactory.newCameraPosition(
+                com.google.android.gms.maps.model.CameraPosition.builder()
+                    .target(LatLng(fix.latitude, fix.longitude)).zoom(RideUiTokens.mapIdleZoom)
+                    .bearing(0f).tilt(0f).build())) }
+            if (current()) _state.value = _state.value.copy(message = null)
+        }
         _state.value = _state.value.copy(message = "Locating you…")
         try {
             val enabled = locationManager.getProviders(true)
-            val providers = buildList {
-                if (Build.VERSION.SDK_INT >= 31 && LocationManager.FUSED_PROVIDER in enabled)
-                    add(LocationManager.FUSED_PROVIDER)
-                if (LocationManager.NETWORK_PROVIDER in enabled) add(LocationManager.NETWORK_PROVIDER)
-                if (LocationManager.GPS_PROVIDER in enabled) add(LocationManager.GPS_PROVIDER)
-            }
+            val providers = if (Build.VERSION.SDK_INT >= 31 && LocationManager.FUSED_PROVIDER in enabled)
+                listOf(LocationManager.FUSED_PROVIDER)
+            else listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).filter { it in enabled }
             if (providers.isEmpty()) {
                 _state.value = _state.value.copy(message = "Turn on device location")
                 return
             }
-            val now = SystemClock.elapsedRealtimeNanos()
-            val cached = providers.mapNotNull { provider ->
-                runCatching { locationManager.getLastKnownLocation(provider) }.getOrNull()
-            }.filter { fix ->
-                (now - fix.elapsedRealtimeNanos) in 0..LOCATION_CACHE_MAX_AGE_NANOS
-            }.maxByOrNull(Location::getElapsedRealtimeNanos)
-            var hasFix = cached != null
-            cached?.let { fix ->
-                moveCamera(target, fix)
-                if (now - fix.elapsedRealtimeNanos <= LOCATION_CACHE_NO_REFRESH_NANOS) return
-                _state.value = _state.value.copy(message = "Updating your location…")
-            }
-            var activeAttempt = -1
-            fun isCurrent(index: Int) = generation == locationGeneration && map === target &&
-                _state.value.stage == MapStage.IDLE && activeAttempt == index
-            fun tryProvider(index: Int) {
-                activeAttempt = index
-                clearLocationAttempt()
-                if (!isCurrent(index)) return
-                if (index >= providers.size) {
-                    _state.value = _state.value.copy(message = if (hasFix) "Recent location" else
-                        "Location unavailable. Tap recenter to retry")
-                    return
+            val listener = object : LocationListener {
+                override fun onLocationChanged(fix: Location) = accept(fix)
+                override fun onProviderEnabled(provider: String) = Unit
+                override fun onProviderDisabled(provider: String) {
+                    if (current()) _state.value = _state.value.copy(message = "Location signal unavailable")
                 }
-                val provider = providers[index]
-                val timeout = Runnable { if (isCurrent(index)) tryProvider(index + 1) }
+                @Deprecated("Legacy platform callback")
+                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+            }
+            legacyLocationListener = listener
+            providers.forEach { provider ->
+                locationManager.requestLocationUpdates(provider, IDLE_LOCATION_INTERVAL_MS, 0f,
+                    listener, Looper.getMainLooper())
+            }
+            providers.mapNotNull { provider -> locationManager.getLastKnownLocation(provider) }
+                .maxByOrNull(Location::getElapsedRealtimeNanos)?.let(::accept)
+            if (!hasFix) {
+                val timeout = Runnable {
+                    if (current()) _state.value = _state.value.copy(message = "Waiting for location signal…")
+                }
                 locationTimeout = timeout
                 handler.postDelayed(timeout, LOCATION_ATTEMPT_TIMEOUT_MS)
-                try {
-                    if (Build.VERSION.SDK_INT >= 30) {
-                        val signal = CancellationSignal()
-                        locationSignal = signal
-                        locationManager.getCurrentLocation(provider, signal, ContextCompat.getMainExecutor(context)) { fix ->
-                            if (!isCurrent(index)) return@getCurrentLocation
-                            if (fix == null) tryProvider(index + 1)
-                            else {
-                                clearLocationAttempt()
-                                activeAttempt = -1
-                                hasFix = true
-                                moveCamera(target, fix)
-                            }
-                        }
-                    } else {
-                        val listener = object : LocationListener {
-                            override fun onProviderEnabled(provider: String) = Unit
-                            override fun onProviderDisabled(provider: String) = Unit
-                            @Deprecated("Legacy platform callback")
-                            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
-                            override fun onLocationChanged(fix: Location) {
-                                if (!isCurrent(index)) return
-                                clearLocationAttempt()
-                                activeAttempt = -1
-                                hasFix = true
-                                moveCamera(target, fix)
-                            }
-                        }
-                        legacyLocationListener = listener
-                        locationManager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
-                    }
-                } catch (_: SecurityException) {
-                    clearLocationAttempt()
-                    _state.value = _state.value.copy(message = "Precise location is needed")
-                } catch (_: IllegalArgumentException) {
-                    tryProvider(index + 1)
-                }
             }
-            tryProvider(0)
         } catch (_: SecurityException) {
-            _state.value = _state.value.copy(message = "Precise location is needed")
+            cancelLocationLookup()
+            _state.value = _state.value.copy(hasPreciseLocation = false, message = "Precise location is needed")
+        } catch (_: IllegalArgumentException) {
+            cancelLocationLookup()
+            _state.value = _state.value.copy(message = "Location unavailable. Tap recenter to retry")
         }
-    }
-
-    private fun clearLocationAttempt() {
-        locationTimeout?.let(handler::removeCallbacks)
-        locationTimeout = null
-        locationSignal?.cancel()
-        locationSignal = null
-        legacyLocationListener?.let { runCatching { locationManager.removeUpdates(it) } }
-        legacyLocationListener = null
     }
 
     private fun cancelLocationLookup() {
         locationGeneration++
-        clearLocationAttempt()
-    }
-
-    private fun moveCamera(target: GoogleMap, location: Location) {
-        if (_state.value.stage != MapStage.IDLE || map !== target) return
-        withMap { current -> current.animateCamera(CameraUpdateFactory.newCameraPosition(
-            com.google.android.gms.maps.model.CameraPosition.builder()
-                .target(LatLng(location.latitude, location.longitude)).zoom(15f).bearing(0f).tilt(0f).build())) }
-        if (map === target) _state.value = _state.value.copy(message = null)
+        locationTimeout?.let(handler::removeCallbacks)
+        locationTimeout = null
+        legacyLocationListener?.let { runCatching { locationManager.removeUpdates(it) } }
+        legacyLocationListener = null
     }
 
     private fun enableLocationOnMap() {
@@ -814,7 +829,6 @@ class GoogleMapsController internal constructor(private val context: Context,
 
     private companion object {
         const val LOCATION_ATTEMPT_TIMEOUT_MS = 8_000L
-        const val LOCATION_CACHE_MAX_AGE_NANOS = 120_000_000_000L
-        const val LOCATION_CACHE_NO_REFRESH_NANOS = 30_000_000_000L
+        const val IDLE_LOCATION_INTERVAL_MS = 1_000L
     }
 }

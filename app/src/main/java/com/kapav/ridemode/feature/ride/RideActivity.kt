@@ -1,7 +1,9 @@
 package com.kapav.ridemode.feature.ride
 
+import android.content.Intent
 import android.app.PictureInPictureParams
 import android.Manifest
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
 import android.os.Build
@@ -11,6 +13,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -62,21 +65,29 @@ class RideActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         navigation.bind(this)
+        receiveIncomingLocation(intent)
         if (Build.VERSION.SDK_INT >= 26) inPip.value = isInPictureInPictureMode
         volumeControlStream = AudioManager.STREAM_MUSIC
         val freshStart = savedInstanceState == null &&
-            !RideSession.active.value && !intent.hasExtra(RideSession.EXTRA_STARTED_AT)
+            !RideSession.active.value && !intent.hasExtra(RideSession.EXTRA_STARTED_AT) &&
+            !intent.hasExtra(IncomingLocationActivity.EXTRA_LOCATION)
         RideSession.start(this, intent.getLongExtra(RideSession.EXTRA_STARTED_AT, System.currentTimeMillis()))
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        if (Build.VERSION.SDK_INT >= 26) {
-            val params = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
-            if (Build.VERSION.SDK_INT >= 31) params.setSeamlessResizeEnabled(false)
-            setPictureInPictureParams(params.build())
-        }
+        updateRidePipParams()
         setContent {
-            RideTheme(forceDark = true) {
+            val preferences by viewModel.preferences.collectAsState()
+            val dark = preferences.themeMode.isDark(isSystemInDarkTheme())
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+            RideTheme(darkTheme = dark) {
                 val pages by viewModel.pages.collectAsState()
-                val preferences by viewModel.preferences.collectAsState()
+                val pagesLoaded by viewModel.pagesLoaded.collectAsState()
+                val incoming by navigation.incoming.collectAsState()
+                val incomingTarget by navigation.incomingTarget.collectAsState()
                 val music by viewModel.music.collectAsState()
                 val volume by viewModel.volume.collectAsState()
                 val weather by viewModel.weather.collectAsState()
@@ -124,6 +135,11 @@ class RideActivity : ComponentActivity() {
                                 inPip = inPip.value,
                                 resumeCounter = resumeCounter.intValue,
                                 mapControllerFor = ::mapControllerFor,
+                                incomingTarget = incomingTarget,
+                                incomingBusy = incoming.visible,
+                                pagesLoaded = pagesLoaded,
+                                incomingRequest = if (incoming.error == null && incoming.replaceDeadline == null && incoming.destination != null) incoming.request else null,
+                                onPresentIncoming = { navigation.presentIncoming(pages, it) },
                                 onRequestMapLocation = { mapLocationPermission.launch(arrayOf(
                                     Manifest.permission.ACCESS_FINE_LOCATION,
                                     Manifest.permission.ACCESS_COARSE_LOCATION)) },
@@ -135,6 +151,10 @@ class RideActivity : ComponentActivity() {
                                 },
                                 onEndRide = { finishMapSessions(); RideSession.end(this@RideActivity); finish() }
                             )
+                            IncomingLocationUi(incoming, navigation::dismissIncoming,
+                                navigation::retryIncoming, navigation::searchIncomingInstead,
+                                navigation::chooseIncoming,
+                                { navigation.presentIncoming(pages, null, replace = true) })
                             if (freshStart && !introFinished && !introInterrupted.value && !inPip.value &&
                                 startup.rideStartAnimation && !startup.reducedMotion) {
                                 RideStartupAnimation { introFinished = true }
@@ -146,18 +166,60 @@ class RideActivity : ComponentActivity() {
         }
     }
 
+    private fun receiveIncomingLocation(value: Intent) {
+        // Android task reuse can deliver the original external action to this private
+        // Activity. Validate it through the same boundary and normalize it once, so
+        // recreation retains the generated ID instead of importing it again.
+        val external = value.action == Intent.ACTION_VIEW || value.action == Intent.ACTION_SEND
+        val raw = if (external) incomingLocationText(value)
+            else value.getStringExtra(IncomingLocationActivity.EXTRA_LOCATION)
+        if (raw == null) return
+        val id = if (external) java.util.UUID.randomUUID().toString()
+            else value.getStringExtra(IncomingLocationActivity.EXTRA_REQUEST_ID) ?: return
+        if (external) setIntent(Intent(this, RideActivity::class.java)
+            .putExtra(IncomingLocationActivity.EXTRA_REQUEST_ID, id)
+            .putExtra(IncomingLocationActivity.EXTRA_LOCATION, raw))
+        else setIntent(value)
+        introInterrupted.value = true
+        navigation.receiveLocation(id, raw)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receiveIncomingLocation(intent)
+    }
+
+    private fun supportsRidePip(): Boolean = Build.VERSION.SDK_INT >= 26 &&
+        packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun updateRidePipParams(allowAutomaticEntry: Boolean = true) {
+        if (Build.VERSION.SDK_INT < 26 || !supportsRidePip()) return
+        val params = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+        if (Build.VERSION.SDK_INT >= 31) {
+            params.setSeamlessResizeEnabled(false)
+                .setAutoEnterEnabled(allowAutomaticEntry && RideSession.active.value &&
+                    !isFinishing && !isChangingConfigurations)
+        }
+        setPictureInPictureParams(params.build())
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT >= 26 && RideSession.active.value && !isInPictureInPictureMode) {
-            enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
+        if (Build.VERSION.SDK_INT >= 26 && supportsRidePip() && shouldEnterLegacyRidePip(Build.VERSION.SDK_INT,
+                RideSession.active.value, resumed, hasWindowFocus(), isInPictureInPictureMode,
+                isFinishing, isChangingConfigurations)) {
+            // Older Android requires explicit entry; system interruptions are not a user departure.
+            runCatching { enterPictureInPictureMode(
+                PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()) }
+                .onFailure { android.util.Log.w("RidemodePip", "PiP entry unavailable", it) }
         }
     }
 
     override fun onPictureInPictureRequested(): Boolean {
-        if (Build.VERSION.SDK_INT >= 26 && RideSession.active.value) {
-            return enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
-        }
-        return false
+        // This callback also covers unsolicited system transitions. Android 12+ handles
+        // intentional Home minimization via auto-enter; acknowledge without manual entry.
+        // Android 11 uses the guarded legacy onUserLeaveHint fallback when false is returned.
+        return usesAutomaticRidePip(Build.VERSION.SDK_INT)
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -168,6 +230,7 @@ class RideActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        updateRidePipParams()
         viewModel.setSpeedForeground(true)
         viewModel.refreshMusic()
         viewModel.refreshNotifications()
@@ -193,6 +256,12 @@ class RideActivity : ComponentActivity() {
             screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         }
         super.onPause()
+    }
+
+    override fun onStop() {
+        // A fully stopped Ride must not become eligible again due to a background call transition.
+        updateRidePipParams(allowAutomaticEntry = false)
+        super.onStop()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

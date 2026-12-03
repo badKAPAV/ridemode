@@ -117,13 +117,14 @@ private fun GoogleMapsWidgetContent(controller: GoogleMapsController, onRequestP
         var resumed = false
         var released = false
         var sdkMap: GoogleMap? = null
-        navigationView.onCreate(controller.takeViewState())
-        navigationView.setEtaCardEnabled(false)
-        controller.attachNavigationView(navigationView)
         val navigationUiListener = com.google.android.libraries.navigation.OnNavigationUiChangedListener { enabled ->
             controller.onNavigationUiChanged(navigationView, enabled)
         }
         navigationView.addOnNavigationUiChangedListener(navigationUiListener)
+        // Queue the intended mode before onCreate can choose the SDK's navigation-ready default.
+        controller.attachNavigationView(navigationView)
+        navigationView.onCreate(controller.takeViewState())
+        navigationView.setEtaCardEnabled(false)
         navigationView.getMapAsync { map ->
             if (!released && controller.isCurrentView(navigationView)) {
                 sdkMap = map; controller.attachMap(navigationView, map); mapReady = true

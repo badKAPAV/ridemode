@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import com.kapav.ridemode.R
 
 object RideSession {
+    const val NOTIFICATION_CHANNEL_ID = "active_ride"
     const val EXTRA_STARTED_AT = "com.kapav.ridemode.STARTED_AT"
     val active = mutableStateOf(false)
     private var startedAt = 0L
@@ -52,7 +53,7 @@ class RideNotificationReceiver : BroadcastReceiver() {
 }
 
 private object RideNotification {
-    private const val CHANNEL_ID = "active_ride"
+    private const val CHANNEL_ID = RideSession.NOTIFICATION_CHANNEL_ID
     private const val NOTIFICATION_ID = 1001
 
     fun show(context: Context, startedAt: Long) {

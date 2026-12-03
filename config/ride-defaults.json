@@ -1,9 +1,11 @@
 {
   "schemaVersion": 1,
+  "permissionSetup": {"dismissedTask":"","dataStoreKeys":["dismissed_permission_task"],"dismissalScope":"Android task ID plus boot count; grant truth always read from Android"},
   "sourceOfTruth": "proposed",
   "persistenceRule": "Seed only on first run; DataStore and Room user overrides survive updates and are never reset from this file.",
   "orientation": "landscape_in_ride",
   "keepAwakeWhileVisible": true,
+  "rideTheme": {"default":"DARK","allowedModes":["LIGHT","DARK","SYSTEM"],"dataStoreKey":"ride_theme_mode","scope":"Ride dashboard and landscape editor; OLED remains black"},
   "grid": {"rowHeightDp":52,"allowedRowHeightDp":[52,60,68],"cellShape":"square","minimumColumns":12,"minimumRows":6,"countRule":"wholeCellsFromDeviceCanvas","largeScreenMinimumCellDp":52},
   "defaultPages": [
     {"id":"music","title":"Music","enabled":true,"widgetTypes":["music","volume"]},

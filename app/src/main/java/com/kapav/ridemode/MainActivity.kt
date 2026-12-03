@@ -17,6 +17,9 @@ class MainActivity : ComponentActivity() {
     private val rideViewModel: RideViewModel by viewModels()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val boot = runCatching { android.provider.Settings.Global.getInt(contentResolver,
+            android.provider.Settings.Global.BOOT_COUNT, -1) }.getOrDefault(-1)
+        val permissionTask = com.kapav.ridemode.feature.permissions.permissionTaskKey(taskId, boot)
         setContent {
             val dark = isSystemInDarkTheme()
             SideEffect {
@@ -25,7 +28,7 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !dark
                 }
             }
-            RideTheme { RideApp(rideViewModel) }
+            RideTheme { RideApp(rideViewModel, permissionTask) }
         }
     }
 

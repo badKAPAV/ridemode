@@ -45,7 +45,8 @@ fun HomeScreen(
     onEditPages: () -> Unit,
     onSettings: () -> Unit,
     onOnboarding: () -> Unit,
-    onPermissions: () -> Unit
+    onPermissions: () -> Unit,
+    permissionReadiness: @Composable () -> Unit = {}
 ) {
     RideScreen(title = stringResource(R.string.app_name), centeredTitle = true,
         titleContent = {
@@ -60,6 +61,7 @@ fun HomeScreen(
                 maxLines = 1
             )
         }) {
+        permissionReadiness()
         Surface(color = MaterialTheme.colorScheme.primaryContainer,
             shape = RoundedCornerShape(RideUiTokens.panelCorner),
             modifier = Modifier.fillMaxWidth()) {

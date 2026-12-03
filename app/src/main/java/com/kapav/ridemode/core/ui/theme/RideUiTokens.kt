@@ -1,6 +1,7 @@
 package com.kapav.ridemode.core.ui.theme
 
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.core.CubicBezierEasing
 import com.kapav.ridemode.core.model.RideGridConstraints
@@ -22,6 +23,8 @@ object RideUiTokens {
     val speedInset = 4.dp
     const val speedWideRatio = 2f
     const val speedMaxSp = 144f
+    val permissionTileHeight = 96.dp
+    val permissionDialogMaxWidth = 560.dp
     val homeTileMinWidth = 156.dp
     val minimumTouchTarget = 56.dp
     val primaryTouchTarget = 64.dp
@@ -52,6 +55,14 @@ object RideUiTokens {
     val rideSidePadding = RideGridConstraints.SIDE_PADDING_DP.dp
     val rideRailHeight = RideGridConstraints.RAIL_HEIGHT_DP.dp
     val rideRailGap = RideGridConstraints.RAIL_GAP_DP.dp
+    val rideRailGroupGap = 16.dp
+    val rideRailStatusSize = 26.sp
+    val rideRailStatusLineHeight = 30.sp
+    val rideRailBatteryIconSize = 20.sp
+    const val disabledRailContentOpacity = 0.38f
+    const val rideRailDateOpacity = 0.65f
+    val rideRailItemGap = 4.dp
+    const val mapIdleZoom = 17f
     val rideButtonCorner = 13.dp
     val widgetCompactHeight = 80.dp
     val widgetPadding = 8.dp

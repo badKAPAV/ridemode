@@ -45,6 +45,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selectableGroup
 import androidx.compose.ui.semantics.semantics
 import com.adamglin.PhosphorIcons
 import com.adamglin.phosphoricons.Fill
@@ -65,6 +66,7 @@ import com.kapav.ridemode.core.ui.components.RideInfoCard
 import com.kapav.ridemode.core.ui.components.RideScreen
 import com.kapav.ridemode.core.ui.theme.RideUiTokens
 import com.kapav.ridemode.core.model.SpeedUnit
+import com.kapav.ridemode.data.RideThemeMode
 import com.kapav.ridemode.data.RidePreferences
 import com.kapav.ridemode.data.OledSaverStyle
 import com.kapav.ridemode.data.MusicAvailability
@@ -113,6 +115,28 @@ fun SettingsScreen(viewModel: RideViewModel, onBack: () -> Unit, onPermissions: 
     val scope = rememberCoroutineScope()
     RideScreen(title = stringResource(R.string.settings_title), onBack = onBack) {
         SettingsSection("Ride display", "Set preferences for your ride dashboard") {
+            Text(stringResource(R.string.ride_theme_title), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.ride_theme_body), style = MaterialTheme.typography.bodySmall)
+            FlowRow(modifier = Modifier.semantics { selectableGroup() },
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                verticalArrangement = Arrangement.spacedBy(RideUiTokens.widgetPadding)) {
+                RideThemeMode.entries.forEachIndexed { index, mode ->
+                    ToggleButton(checked = preferences.themeMode == mode,
+                        onCheckedChange = { scope.launch { viewModel.setThemeMode(mode) } },
+                        modifier = Modifier.semantics { role = Role.RadioButton },
+                        shapes = when (index) {
+                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            RideThemeMode.entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                        }) {
+                        Text(stringResource(when (mode) {
+                            RideThemeMode.LIGHT -> R.string.ride_theme_light
+                            RideThemeMode.DARK -> R.string.ride_theme_dark
+                            RideThemeMode.SYSTEM -> R.string.ride_theme_system
+                        }))
+                    }
+                }
+            }
             SettingToggle("Keep screen awake", "Screen stays on while Ridemode is active",
                 PhosphorIcons.Fill.Sun, preferences.keepAwake) {
                 scope.launch { viewModel.setKeepAwake(it) }

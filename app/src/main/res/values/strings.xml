@@ -55,4 +55,18 @@
     <string name="permissions_contacts_body">Selecting favorites may use the system picker. System Recents need a restricted call-log grant. Direct calls ask for a separate permission and confirmation; the system dialer remains the default.</string>
     <string name="permissions_microphone_title">Microphone</string>
     <string name="permissions_microphone_body">A future tap-to-talk assistant would ask for microphone access when used. This version does not listen.</string>
+    <string name="ride_theme_title">Ride theme</string>
+    <string name="ride_theme_body">Choose colors for the dashboard and editor preview. Idle mode stays black.</string>
+    <string name="ride_theme_light">Light</string>
+    <string name="ride_theme_dark">Dark</string>
+    <string name="ride_theme_system">System</string>
+    <string name="incoming_location_unsupported">Share one location or supported Google Maps link</string>
+    <string name="incoming_location_choose">Choose the shared destination</string>
+    <string name="incoming_location_loading">Opening shared location…</string>
+    <string name="incoming_location_error">Could not open this location</string>
+    <string name="incoming_location_replace">Replace current destination?</string>
+    <string name="incoming_location_replace_action">Replace</string>
+    <string name="incoming_location_retry">Try again</string>
+    <string name="incoming_location_cancel">Cancel</string>
+    <string name="incoming_location_search">Search instead</string>
 </resources>

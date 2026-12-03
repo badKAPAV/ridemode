@@ -1,15 +1,187 @@
 # Session state
 
-- Timestamp: 2026-11-20 20:48 IST (Asia/Kolkata)
-- Current task/milestone: M1-HOME-GRID correction + M1-RIDE-CONFIRMATIONS fades / M1; IN_PROGRESS pending physical-device acceptance.
-- Git branch/head: main / dc9a4b5; existing uncommitted confirmation/Home work and two user-modified app/release/baselineProfiles/*/app-release.dm files preserved. No commit/push.
-- Changed files this task: HomeScreen.kt, restored Home-only edits to RideComponents.kt/RideApp.kt/strings.xml, RideConfirmation.kt, RideUiTokens.kt, MusicWidget/TurnGuidanceWidget/CallHistoryWidget/SosFavoritesWidget, RideDashboard/GoogleMapsWidget, RideActivity/PageEditorActivity; README.md, proposed design tokens, both task files and docs/{PRD,ARCHITECTURE,DESIGN_SYSTEM,WIDGET_CATALOG,DECISIONS,ROADMAP,TRACEABILITY,SESSION_STATE}.md.
-- Scope/requirements: original Home styling with menu-only grid; confirmation entry/exit fades. M1-APP-001/M1-RIDE-001/M1-DESIGN-001/M1-QA-001. Existing Compose/theme/window APIs and preference providers; no permission/dependency/schema/registry changes.
-- Behavior: original full-width hero and Start a Ride wording, original neutral card rows/descriptions/icon tones; only lower menu options use one/two-column responsive grid. Removed alternate/active hero and tile-wide colors. Shared 220 ms fades retain outgoing prompts, animate content and backdrop together and disable outgoing buttons/semantics. Persisted Reduce motion is immediate. Five-second deadline/one-shot/action guards retained; End Ride validates click before exit fade, then closes when hidden (PiP fallback completes an already validated exit).
-- Checks: `JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` exit 0 (55 tests, zero failures/errors; lint passed; debug APK assembled; BUILD SUCCESSFUL in 1m 56s). `bash scripts/verify-docs.sh` exit 0 (24 required files, 27 IDs, 12 types, JSON/links); `git diff --check` exit 0. Earlier compile runs exit 1 from duplicate enabled parameter then duplicate hiddenCallback declaration during integration; both corrected. Existing SDK/deprecation/processor warnings remain.
-- Decisions/docs: accepted user-delegated ADR-073 supersedes ADR-072 Home presentation, extends ADR-071 fades; old ADRs immutable. README, ROADMAP, SESSION_STATE, TRACEABILITY, PRD, DESIGN_SYSTEM, ARCHITECTURE, WIDGET_CATALOG, proposed tokens and tasks reconciled. ANDROID_CAPABILITIES, defaults/keys/flags, registry/catalog, dependencies/build config, manifest permissions and schema checked 2026-11-20 20:48 IST, unchanged.
-- Limitations: physical-device visuals, fade timing, rapid dismissal/Back, expiry, Reduce motion, native app/call/permission windows, PiP/lifecycle and TalkBack NOT VERIFIED. Android owns external window transitions; fade persists only while its host remains composed.
-- Next action: user reviews restored Home and confirmation fades on a physical device.
+- Timestamp: 2026-12-01 18:56 IST (Asia/Kolkata).
+- Current task/milestone: M2-INCOMING-LOCATION / M2; IN_PROGRESS; implementation and build/device intake checks pass; provider setup and remaining source-app acceptance open.
+- Git branch/head: main / ba65a50. Existing uncommitted source/docs/tests and baseline profiles preserved; no commit/push.
+- Scope/requirements: M2-NAV-001, M2-QA-001, M1-RIDE-001, M1-RIDE-002. Implement the approved full incoming-location plan; ADR-084 accepts/refines ADR-082 without rewriting its proposal.
+- Changed files this run: AndroidManifest.xml; IncomingLocationActivity.kt, IncomingLocationParser.kt, IncomingLocationResolver.kt, IncomingPlaces.kt, IncomingLocationUi.kt; RideActivity.kt, RideNavigationViewModel.kt, RideViewModel.kt, RideDashboard.kt, GoogleMapsController.kt; strings.xml; IncomingLocationParserTest.kt, IncomingLocationResolverTest.kt, IncomingLocationIntegrationTest.kt; tasks/M2-INCOMING-LOCATION.md; README and affected docs below.
+- Implemented behavior: bounded VIEW/SEND boundary, allowlisted HTTPS redirects, explicit address/place selection, cold/warm retained delivery, UUID/generation stale suppression, safe pending-draft restoration, existing Start-only destination confirmation, timed active-route replacement, temporary registered Maps page without saved-layout writes. Wait for initial Room layout emission before choosing Maps, including empty layouts. Incoming intake wakes/suspends saver and skips intro. No new permission/dependency/service/schema/config/widget type.
+- Build verification: sandbox Gradle exit 1 (external cache lock denied), authorized compile exit 0. Final `JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' ./gradlew --offline --no-daemon --max-workers=1 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug` exit 0, 1m4s/94 tasks; 85 JVM tests, zero failures/errors; lint/debug/test APK pass. Intermediate timeout-guard/test-lifecycle compile errors were corrected. Parallel lint/Kapt runs failed on missing generated stubs; sequential worker verification passes. No dependency/toolchain changes. Existing SDK/deprecation/kapt warnings remain.
+- Static/docs checks: `git diff --check` exit 0; `bash scripts/verify-docs.sh` exit 0 (24 files, 27 IDs, 12 types, JSON/links). Initial supplemental traceability-table shape was corrected into canonical rows. Final rerun follows documentation completion.
+- Device setup: sandbox adb exit 1 (daemon socket denied); authorized adb devices/install -r commands exit 0, connected Pixel 8a; app and test APK updates preserved data. No uninstall, reset or permission grant. First wireless run interrupted exit 255 and test intent matching corrected; subsequent seven-test intake suite passed, 6.383s; three existing native-map/recreation tests passed, 16.821s. Task-reuse combined 11-test run passed in 22.164s; final 12-test suite adds address failure recovery and passes, 22.311s, `OK (12 tests)`, exit 0. Exact device command: `adb shell am instrument -w -e class com.kapav.ridemode.IncomingLocationIntegrationTest,com.kapav.ridemode.IdleMapStartupTest,com.kapav.ridemode.RideNavigationRecreationTest -e incomingLink <user-supplied Maps short link> com.kapav.ridemode.test/androidx.test.runner.AndroidJUnitRunner`. Actual URL kept in private temporary test log, not repeated in docs.
+- Real-device behavior: supplied WhatsApp short link resolved successfully on phone to an explicit coordinate review with no route; cold/warm SEND/VIEW and recreation, pending-draft restoration, duplicate/stale/cancel handling, hidden/disabled Maps fallback and manifest eligibility passed. Visual review readable in existing theme. Explicit Start successfully created live SDK guidance after user personally acknowledged Google Navigation's first-use data notice. Distinct incoming geo intent showed five-second replacement confirmation; timeout preserved current guidance; confirmed replacement stopped old guidance and returned to SELECTED review without requesting another route. Test guidance is stopped. Location-bearing screenshots/logs stay in /private/tmp, not repository.
+- Provider finding: explicit shared public-landmark address lookup returns Places REQUEST_DENIED, status 9011 (sanitized log only; both key config entries are nonempty). IncomingPlaces now distinguishes authorization/setup, quota/billing, network and lookup failures without exposing keys or raw payloads. No Google Cloud settings, keys or permissions were changed. Candidate/Place-ID success remains blocked on checking API enablement/key restrictions; the app offers retry/search/cancel and never guesses a destination.
+- Limitations/next action: check Google Cloud Places API (New) enablement and Android key restrictions for the installed signing certificate; then verify successful address/Place-ID selection. Actual WhatsApp/Messages tap/Share chooser/default UI, denied/approximate/offline/PiP intake and physical arrival remain NOT VERIFIED. Complete these acceptance gates before DONE; task stays IN_PROGRESS. Final installed state is destination review with test guidance stopped.
+
+## Latest mutating run: 2026-12-01 Incoming location implementation
+
+- README.md: supported incoming flow, prerequisites, network use, chooser/device limitations and latest successful build reconciled.
+- docs/DECISIONS.md: ADR-084 records user approval and implementation details; prior ADR-082 proposal retained unchanged.
+- docs/ROADMAP.md: M2-INCOMING-LOCATION IN_PROGRESS with approval fulfilled and device gates open.
+- docs/SESSION_STATE.md: scope, changes, checks, limitations and next action recorded; prior history retained below.
+- docs/TRACEABILITY.md: canonical M2-NAV-001/M2-QA-001/M1-RIDE-001/M1-RIDE-002 rows map intake code and tests.
+- Other docs/config: PRD, ARCHITECTURE, ANDROID_CAPABILITIES, DESIGN_SYSTEM and WIDGET_CATALOG reconciled. config/ride-defaults.json, design-tokens.json, widget-catalog.json and feature-flags.json checked 2026-12-01, unchanged this run; permissions, dependencies, schema and registry unchanged.
+
+
+## Prior session snapshot (preserved 2026-12-01)
+
+- Timestamp: 2026-11-23 10:36 IST (Asia/Kolkata).
+- Current task/milestone: M2-IDLE-MAP-STARTUP / M2; IN_PROGRESS; native SDK device regression passed, actual dashboard page-switch checks pending device availability.
+- Git branch/head: main / ba65a50. Prior source/docs/tests and release baseline-profile edits preserved; no commit/push.
+- Scope/requirements: M2-NAV-001, M2-QA-001, M1-RIDE-002; user authorizes fixing fresh-idle native-map presentation/driving notification and verification. Incoming-location ADR-082 remains Proposed, unimplemented.
+- Changed files this run: GoogleMapsWidget.kt, GoogleMapsController.kt, new IdleMapStartupTest.kt, tasks/M2-IDLE-MAP-STARTUP.md, README.md, docs/DECISIONS.md, PRD.md, ARCHITECTURE.md, ANDROID_CAPABILITIES.md, WIDGET_CATALOG.md, ROADMAP.md, TRACEABILITY.md and SESSION_STATE.md.
+- Finding/fix: SDK 6.3.3 distinguishes pre-ready property from a queued mode request. Explicitly attach/queue desired mode before onCreate, always submit it, reconcile at readiness and guarded asynchronous UI callbacks. Preserve camera/browsing and Start-only routes; do not acquire a Navigator just for idle cleanup. ADR-083 records the delegated lifecycle correction.
+- Build checks: sandbox attempt exit 1 (Gradle cache lock denied); authorized `JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' ./gradlew --offline --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest` exit 0, 59s/94 tasks; final callback-hardening recheck exit 0, 52s/94 tasks, 70 JVM tests with zero failures/errors; lint, debug and device-test APKs pass. Final test-only stale-view isolation APK rebuild exit 0, 13s/57 tasks. Existing SDK/deprecation/kapt warnings remain.
+- Device evidence: initial sandbox adb exit 1 (daemon socket denied); authorized adb devices exit 0, connected Pixel 8a. Baseline idle screenshot inspected locally and filtered Ridemode notification dump confirms Driving with Google Maps, category navigation/channel 1_foreground_1/id 1001. This id collides with Ride's status id. No active route was visible. Captures contain local location data and remain in /private/tmp only.
+- Device setup: initial debug update exit 1 INSTALL_FAILED_UPDATE_INCOMPATIBLE. User then explicitly authorized uninstall/fresh install; uninstall and fixed debug/test APK installations exit 0. Existing app data reset with that authorization. Precise foreground location and notifications are enabled; no new manifest permission introduced.
+- Device checks: `adb shell am instrument -w -e class com.kapav.ridemode.IdleMapStartupTest,com.kapav.ridemode.RideNavigationRecreationTest com.kapav.ridemode.test/androidx.test.runner.AndroidJUnitRunner` exit 0, OK (3 tests), 13.812s on Pixel 8a. Three native initialization/retained-view recreation cycles never enabled navigation UI, never posted category=navigation notifications, and retained active_ride notification; stale-view callbacks ignored. Existing Activity recreation and background notification-End cases passed. No destination/route started by these tests.
+- Next action: finish actual fresh Ride/dashboard page-switch and active-guidance checks when the phone is free. Device switched away from app during manual checking; coordination requested, further UI interaction paused. `bash scripts/verify-docs.sh` exit 0 (24 files, 27 IDs, 12 types, JSON/links); `git diff --check` exit 0.
+
+## Latest mutating run: 2026-11-23 10:36 IST Idle native-map startup repair
+
+- README.md: idle initialization description reconciled; last build/device result being updated for this run.
+- docs/DECISIONS.md: ADR-083 appended/indexed; prior entries and pending ADR-082 retained.
+- docs/ROADMAP.md: M2-IDLE-MAP-STARTUP IN_PROGRESS with device gate.
+- docs/SESSION_STATE.md: authorization, branch/head, changes, cause, build and baseline device evidence, signing blocker and next action recorded.
+- docs/TRACEABILITY.md: M2-NAV-001/M2-QA-001/M1-RIDE-002 mapped to implementation and passing real-SDK device regression; full dashboard/active-route acceptance remains open.
+- Other docs/config: PRD/ARCHITECTURE/ANDROID_CAPABILITIES/WIDGET_CATALOG reconciled; DESIGN_SYSTEM, config/design-tokens.json, config/widget-catalog.json, config/ride-defaults.json, feature flags, registry, permissions/manifest, dependencies, schema and key ownership checked 2026-11-23, unchanged this run.
+
+## Prior session snapshot (preserved 2026-11-23)
+
+- Timestamp: 2026-11-23 10:18 IST (Asia/Kolkata).
+- Current task/milestone: M2-INCOMING-LOCATION / M2; TODO pending proposed ADR-082 approval.
+- Git branch/head: main / ba65a50. All prior uncommitted source/docs/tests and release baseline profile changes preserved; no commit/push.
+- Scope/requirements: M2-NAV-001, M2-QA-001, M1-RIDE-001, M1-RIDE-002; review external location intake and prepare bounded implementation proposal.
+- Changed files this run: tasks/M2-INCOMING-LOCATION.md, docs/DECISIONS.md, docs/ROADMAP.md, docs/SESSION_STATE.md. Application code unchanged this run.
+- Verified findings: current manifest has no incoming location/share filters; private singleTask RideActivity has no onNewIntent handler; GoogleMapsController separates selected destination and explicit Start route request. Proposed intake reuses that flow. Official Android/Google contracts checked for map intents, Maps URL parameters and Android 12+ web-link defaults.
+- Decision/blocker: ADR-082 remains Proposed. Repository rule 2 requires approval of the new exported entry point and transient Maps presentation before implementation.
+- Checks: `bash scripts/verify-docs.sh` exit 0 (24 required files, 27 requirement IDs, 12 widget types, JSON and links); `git diff --check` exit 0. Application/build/device feature checks NOT VERIFIED; no feature code implemented.
+- Next action: approve ADR-082, implement tasks/M2-INCOMING-LOCATION.md, then run JVM/lint/APK/docs checks and physical-device source-app/navigation acceptance.
+
+## Latest mutating run: 2026-11-23 10:18 IST Incoming location proposal
+
+- README.md: checked 2026-11-23, unchanged; feature remains unimplemented, existing build evidence retained.
+- docs/DECISIONS.md: ADR-082 appended/indexed as Proposed; accepted entries unchanged.
+- docs/ROADMAP.md: M2-INCOMING-LOCATION added TODO with approval dependency and verification gate.
+- docs/SESSION_STATE.md: proposal scope, Git state, findings, approval dependency and next action recorded.
+- docs/TRACEABILITY.md: checked 2026-11-23, unchanged; no relevant code changed and no implementation evidence to map. Proposed existing requirement IDs listed in task/ADR.
+- Other docs/config: PRD request captured in bounded task pending ADR approval; architecture/capabilities/catalog/design/config contracts unchanged by this documentation-only proposal.
+
+## Prior session snapshot (preserved 2026-11-23)
+
+- Timestamp: 2026-11-22 21:46 IST (Asia/Kolkata)
+- Current task/milestone: M1-CALL-END-PIP / M1 continuity repair, related M2-QA-001; IN_PROGRESS pending physical-device acceptance.
+- Git branch/head: main / ba65a50. Prior uncommitted theme/map/permission/widget/docs and release baseline profiles preserved; no commit/push.
+- Scope/requirements: M1-RIDE-002, M1-QA-001, M2-QA-001. Stop broad system PiP requests from manually minimizing Ride; preserve intentional Home minimization. Existing platform APIs only; no permission, dependency, manifest, phone-state observer, service, storage, widget/navigation logic or architecture owner change.
+- Changed files this run: RideActivity.kt, new RidePipPolicy.kt and RidePipPolicyTest.kt, tasks/M1-CALL-END-PIP.md, README.md, docs/DECISIONS.md, PRD.md, ARCHITECTURE.md, ANDROID_CAPABILITIES.md, DESIGN_SYSTEM.md, ROADMAP.md, TRACEABILITY.md and SESSION_STATE.md. Duplicate SideEffect import removed mechanically in the touched Activity.
+- Finding/behavior: Ride previously manually entered PiP unconditionally on generic system requests, independent of foreground/lifecycle state. API 31+ now uses platform automatic entry at create/resume, disables eligibility onStop, and acknowledges generic requests without manual entry. API 26–30 explicit user-leave entry requires active/resumed/focused, non-PiP/non-finishing/non-recreating Ride and a capable device. Legacy entry failure is logged. Existing 16:9/non-seamless-resize, notification and native call ownership retained.
+- Decision: ADR-081 records delegated lifecycle/PiP correction, refining ADR-007. Exact real call-end callback sequence remains unconfirmed.
+- Checks: `JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' ./gradlew --offline --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest` initial exit 1: unit tests/APKs passed, lint reported four NewApi errors because custom capability helper did not expose the API guard; corrected with explicit lexical SDK guards. Final verification: exit 0, 1m 2s/94 tasks; 70 JVM tests with zero failures/errors/skips, lint and debug/device-test APK builds pass. `bash scripts/verify-docs.sh` and `git diff --check` exit 0.
+- Device diagnostics: initial sandbox adb devices attempt exit 1 (daemon listener permission); authorized retry exit 0, empty device list. No phone connected, no call made, no install/route/session manipulation. Phone call-end behavior and Home/Recents regressions NOT VERIFIED; instrumentation APK compiled only.
+- Limitations: modern platform/OEM PiP transitions and legacy focus ordering need actual devices. The change removes app-driven broad-request shrink; it does not suppress native call UI or forcibly bring Ride foreground.
+- Next action: real-device local/remote background call-end, Home/Recents during/after a call, existing PiP/background Ride, notification Open/End, denied PiP and active-route regression from tasks/M1-CALL-END-PIP.md.
+
+## Latest mutating run: 2026-11-22 21:46 IST Call-end PiP entry correction
+
+- README.md: implemented PiP entry behavior/current verification and phone limitations reconciled.
+- docs/DECISIONS.md: ADR-081 appended/indexed, prior accepted bodies immutable.
+- docs/ROADMAP.md: new M1-CALL-END-PIP IN_PROGRESS; physical acceptance remains open.
+- docs/SESSION_STATE.md: branch/head/files/results/diagnostics/limitations/next action recorded.
+- docs/TRACEABILITY.md: M1-RIDE-002/M1-QA-001/M2-QA-001 mapped to Activity/policy/tests/task. M1-RIDE-002 reopened IN_PROGRESS for regression acceptance; earlier PiP evidence retained.
+- Other docs/config: PRD, ARCHITECTURE, ANDROID_CAPABILITIES and DESIGN_SYSTEM reconciled. WIDGET_CATALOG, widget registry/catalog, design tokens, ride defaults, feature flags, permissions/manifest/dependencies, Room schema and key ownership checked 2026-11-22, unchanged this run.
+
+## Prior session snapshot (preserved 2026-11-22)
+
+- Timestamp: 2026-11-22 21:35 IST (Asia/Kolkata)
+- Current task/milestone: M2-IDLE-MAP-BROWSING / M2; IN_PROGRESS pending physical-device acceptance.
+- Git branch/head: main / ba65a50. Prior uncommitted feature/theme/docs/release baseline-profile work preserved. No commit/push.
+- Scope/requirements: M2-NAV-001, M2-QA-001. Idle launch follows; camera gestures pause; explicit GPS/recenter resumes; lifecycle/search/attachment restoration respects browsing. Existing native SDK/LocationManager only; no dependency, permission, service, architecture owner, schema or setting change.
+- Changed files this run: GoogleMapsController.kt, IdleMapLocationPolicy.kt, IdleMapLocationPolicyTest.kt, new tasks/M2-IDLE-MAP-BROWSING.md, tasks/M2-RIDE-FIELD-FEEDBACK.md, README.md; docs/DECISIONS.md, PRD.md, ROADMAP.md, ARCHITECTURE.md, DESIGN_SYSTEM.md, WIDGET_CATALOG.md, ANDROID_CAPABILITIES.md, TRACEABILITY.md and SESSION_STATE.md.
+- Behavior: controller-owned IdleMapTracking initially follows; current-map IDLE REASON_GESTURE callback switches to browsing and cancels/invalidate location callbacks/timeouts without moving the camera. Only public GPS/recenter reenables following. Internal attach/resume/search/return-to-idle uses startIdleFollowing with the retained choice; every fix also checks that choice plus existing generation/lifecycle/map/permission guards. Detach clears the camera listener. Active navigation and other widgets unchanged.
+- Decision: user-delegated ADR-080 supersedes unconditional idle follow restoration from ADR-074. Prior ADR bodies preserved. Fresh controller follows; same-controller browsing survives ordinary view/lifecycle changes without a new persisted preference.
+- Checks: `JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' ./gradlew --offline --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest` exit 0, 1m 6s, 94 tasks; 66 JVM tests, zero failures/errors/skips, lint, debug/device-test APK builds pass. Existing SDK namespace, deprecated NETWORK_ERROR and processor warnings remain. `bash scripts/verify-docs.sh` exit 0 (24 files, 27 PRD IDs, 12 widget types/JSON/links); `git diff --check` exit 0.
+- Limitations: device tests compiled only; phone gesture delivery, live movement, pause/resume/recreation, permission recovery and active-route regression NOT VERIFIED. No installation, real calls or route/session manipulation this run. Task stays IN_PROGRESS.
+- Next action: phone acceptance from tasks/M2-IDLE-MAP-BROWSING.md, including repeated compact/expanded browse → GPS → browse cycles and lifecycle/active-navigation regression.
+
+## Latest mutating run: 2026-11-22 21:35 IST Idle-map browse and GPS follow
+
+- README.md: implemented idle browse/GPS behavior, last build and device limitations reconciled.
+- docs/DECISIONS.md: ADR-080 appended/indexed for delegated follow-intent/camera-listener choice; earlier entries immutable.
+- docs/ROADMAP.md: M2-IDLE-MAP-BROWSING IN_PROGRESS with full automated evidence and open physical gate.
+- docs/SESSION_STATE.md: branch/head/files/results/limitations/next action reconciled.
+- docs/TRACEABILITY.md: M2-NAV-001/M2-QA-001 mapped to controller/policy/tests/task and open phone acceptance.
+- Other docs/config: PRD, ARCHITECTURE, DESIGN_SYSTEM, WIDGET_CATALOG, ANDROID_CAPABILITIES and prior field-feedback task reconciled. config widget catalog/registry, design tokens, ride defaults, feature flags, manifest/dependencies, Room schema and key ownership checked 2026-11-22 and unchanged this run; only existing idle camera interaction changes.
+
+## Prior session snapshot (preserved 2026-11-22)
+
+- Timestamp: 2026-11-22 12:18 IST (Asia/Kolkata)
+- Current task/milestone: M1-RIDE-THEME / M1; IN_PROGRESS pending physical-device acceptance.
+- Git branch/head: main / ba65a50. All prior uncommitted source/docs/release baseline profile work preserved; no commit/push.
+- Scope/requirements: Persist Light/Dark/System Ride appearance with existing Material 3 Expressive controls; dashboard/editor palette only. M1-APP-001, M1-RIDE-001, M1-PERSIST-001, M1-WIDGET-001, M1-DESIGN-001, M1-QA-001. No dependency, permission, service, architecture, Room schema, widget action/source or placement changes.
+- Changed files this run: new data/RideThemeMode.kt and RideThemeModeTest.kt; RideRepository.kt, RideViewModel.kt, RideTheme.kt, RideActivity.kt, PageEditorActivity.kt, SettingsScreen.kt, strings.xml, config/ride-defaults.json, tasks/M1-RIDE-THEME.md; README and docs PRD/ARCHITECTURE/DESIGN_SYSTEM/WIDGET_CATALOG/DECISIONS/ROADMAP/TRACEABILITY/SESSION_STATE.
+- Behavior: saved ride_theme_mode, missing/unknown values default DARK. Explicit LIGHT/DARK override Android; SYSTEM follows current configuration. Ride and landscape editor share existing dynamic/fallback Expressive palettes and revealed-bar icon contrast. Home/Settings remain system-themed. OLED black, confirmation scrims, native Maps styling/ownership and widget data/actions unchanged.
+- Decision: user-delegated ADR-079 records appearance/persistence choices; prior ADR bodies unchanged.
+- Checks: `JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' ./gradlew --offline --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest` exit 0, 1m 27s, 94 tasks; 64 JVM tests, zero failures/errors/skips; lint and debug/device-test APK builds pass. Initial sandbox attempt exit 1 on Gradle cache lock access; approved cache-access retry passed. Existing SDK resource/namespace and processor warnings remain. `bash scripts/verify-docs.sh` exit 0 (24 required files, 27 requirement IDs, 12 widget types/JSON/links); `git diff --check` exit 0.
+- Limitations: physical-device theme readability, large text, saved-choice restart, system-theme changes, saver/wake and active-route continuity NOT VERIFIED. Device tests compiled only; no phone install/call/route/session manipulation. Native SDK styling remains independent of Compose selection.
+- Next action: physical-device theme acceptance using tasks/M1-RIDE-THEME.md; keep existing native integration gates open.
+
+## Latest mutating run: 2026-11-22 12:18 IST Selectable Ride appearance
+
+- README.md: implemented selector/scope/default/limitations and latest successful build reconciled.
+- docs/DECISIONS.md: ADR-079 appended/indexed for user-delegated choices; earlier ADR bodies immutable.
+- docs/ROADMAP.md: M1-RIDE-THEME IN_PROGRESS with automated evidence and open device gate.
+- docs/SESSION_STATE.md: branch/head/files/results/limitations/next action reconciled.
+- docs/TRACEABILITY.md: six related M1 requirements map to theme/preference/settings code, policy tests and device gate.
+- Other docs/config: PRD, ARCHITECTURE, DESIGN_SYSTEM, WIDGET_CATALOG and proposed ride defaults reconciled. ANDROID_CAPABILITIES, widget registry/catalog, design token values, feature flags, manifest permissions, dependencies, Room schema and key ownership checked 2026-11-22; unchanged by this task. No new widget type/token needed.
+
+## Prior current-state snapshot (preserved 2026-11-22)
+
+- Timestamp: 2026-11-22 04:21 IST (Asia/Kolkata)
+- Current task/milestone: M1-RAIL-REFINEMENT elastic labels/charging/actions / M1; IN_PROGRESS pending physical-device acceptance.
+- Git branch/head: main / ba65a50; prior uncommitted feature/font/docs work, user date separator (DD MON) and two user-modified release baselineProfiles app-release.dm files preserved. No commit/push.
+- Scope/requirements: fill unused width with page capsule, no name ellipsis, stable smooth switching; smaller battery icon/charging Lightning; shared supplied font for Maps/End. M1-RIDE-001, M1-DESIGN-001, M1-QA-001. Existing Compose/broadcast/font only; no dependency, permission, service, schema or integration-owner change.
+- Changed files this run: RideDashboard.kt, new RidePageIndicators.kt, RideRailStatus.kt, RideUiTokens.kt; config/design-tokens.json; README.md, docs/{PRD,ARCHITECTURE,DESIGN_SYSTEM,DECISIONS,ROADMAP,TRACEABILITY,SESSION_STATE}.md and tasks/M1-RAIL-REFINEMENT.md.
+- Behavior: controls measure at natural width first; capsule uses all remaining width minus 16 dp gap, with a 56 dp minimum and whole-bar overflow on constrained widths. One stable-key LazyRow holds all enabled pages; each full label reserves larger current/adjacent text width plus padding and has no ellipsis/fixed slot. Capsule scrolls to settledPage with smooth list motion and 220 ms opacity emphasis, immediate with Reduce motion; no whole-row replacement. Oversized selected names align at start and remain scrollable. Right status/actions stay transparent. Battery/Lightning use a smaller font-scaled 20 sp box; plugged power replaces rotated battery with upright Lightning and charging semantics. Maps uses shared 26 sp/30 sp status style, Latest user clarification changes the label to single-line End using the exact clock style at 26 sp/30 sp; temporary smaller End-specific tokens removed. Existing inline date space retained.
+- Checks: `JAVA_HOME='/Applications/Android Studio.app/Contents/jbr/Contents/Home' ./gradlew --offline --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` final exit 0 after latest End clarification; 57 JVM tests/0 failures/errors/skipped, lint pass, debug APK assembled. Earlier full checks also passed (1m 8s and 1m 40s) before the later End-label clarification. `bash scripts/verify-docs.sh` exit 0 (24 files/27 IDs/12 types/JSON/links); `git diff --check` exit 0. No new tests for this reversible presentation change.
+- Decision: accepted user-delegated ADR-076 supersedes ADR-075 page slots/whole-row transition presentation; earlier accepted ADR bodies unchanged. Later explicit End-label/size clarification is mechanical, recorded here/PRD/design/task without inventing another ADR.
+- Limitations: physical-device label/scroll/animation/charging/Maps/End/font-scale/touch acceptance NOT VERIFIED. No installation, real calls, route or Ride-session manipulation this run. Labels wider than the capsule require scrolling; trailing-control overflow retains whole-bar scroll. Native integration acceptance gates remain open.
+- Next action: review the new debug APK on the phone with long page names, first/middle/last pages, rapid swipes/taps, Reduce motion, Maps/expanded states and charger plug/unplug.
+
+## Latest mutating run: 2026-11-22 04:18 IST Elastic page capsule, stable page labels and charging/action typography
+
+- README.md: full-width capsule/no ellipsis/settled-page scroll, smaller charging icon and matching action font reconciled; latest unit/lint/debug APK build all PASS, including single-line End at exact clock size.
+- docs/DECISIONS.md: ADR-076 appended for delegated natural-width/stable-key/settled-page presentation and charging/action typography; old ADR bodies immutable.
+- docs/ROADMAP.md: M1-RAIL-REFINEMENT reflects ADR-076, remains IN_PROGRESS for real-device acceptance.
+- docs/SESSION_STATE.md: Git/dirty state, files, checks, limitations and next action recorded.
+- docs/TRACEABILITY.md: M1 Ride/design/QA mapped to actual measurement, list, battery/action style and config changes.
+- Other docs/config: PRD, ARCHITECTURE, DESIGN_SYSTEM, proposed design tokens and task reconciled. WIDGET_CATALOG, ANDROID_CAPABILITIES, widget catalog/registry, defaults/flags, manifest permissions, dependencies/build config, schema and key ownership checked 2026-11-22, unchanged this run; rail charging reads the already used sticky battery broadcast.
+
+## Latest mutating run: 2026-11-22 04:02 IST Capsule page group and right-aligned transparent status/controls
+
+- README.md: bar grouping, 26 sp status and transparent control containers reconciled; current unit/lint/debug APK result PASS on 2026-11-22.
+- docs/DECISIONS.md: checked 2026-11-22, unchanged this run; explicit user correction is mechanical within existing presentation ownership, no new ADR warranted.
+- docs/ROADMAP.md: M1-RAIL-REFINEMENT description updated with capsule/right grouping/transparency, remains IN_PROGRESS for device acceptance.
+- docs/SESSION_STATE.md: Git/dirty state, changed files, exact commands/results, limitations and next action updated.
+- docs/TRACEABILITY.md: M1 Ride/design/QA linked to capsule/spacer/transparent controls and reduced tokens.
+- Other docs/config: PRD, ARCHITECTURE, DESIGN_SYSTEM, task and proposed design tokens reconciled. WIDGET_CATALOG, ANDROID_CAPABILITIES, widget catalog/registry, defaults/flags, dependency/build configuration, manifest permissions, schema and key ownership checked 2026-11-22, unchanged this run.
+
+## Latest mutating run: 2026-11-22 03:39 IST Bottom-bar spacing and supplied Roboto Flex correction
+
+- README.md: status-bar description reconciled to inline subdued date and matching condensed font; current debug unit/lint/APK checks pass on 2026-11-22.
+- docs/DECISIONS.md: ADR-075 appended for delegated page grouping, intrinsic width, status specimen and icon orientation; older decision bodies unchanged.
+- docs/ROADMAP.md: M1-RAIL-REFINEMENT IN_PROGRESS with local check evidence and physical-device gate.
+- docs/SESSION_STATE.md: scope, Git/dirty state, changed files, verified commands/results, limitations and next action recorded.
+- docs/TRACEABILITY.md: M1 Ride/design/QA mapped to actual layout/status/font/token changes and verification evidence.
+- Other docs/config: PRD, ARCHITECTURE, DESIGN_SYSTEM, proposed design tokens and task contracts reconciled. WIDGET_CATALOG, ANDROID_CAPABILITIES, catalog/defaults/flags, permissions, dependencies, schema and key ownership checked 2026-11-22, unchanged this run; fixed rail status introduces no widget type or native capability.
+
+## Latest mutating run: 2026-11-22 Ride field feedback
+
+- README.md: idle following/direct SOS/status rail reconciled; last verified build updated to 2026-11-22, 57 tests/lint/debug and instrumentation APKs PASS; active-device acceptance remains pending.
+- docs/DECISIONS.md: ADR-074 records delegated implementation/tradeoffs; old entries unchanged, missing index rows restored.
+- docs/ROADMAP.md: M2-RIDE-FIELD-FEEDBACK added IN_PROGRESS with device gate.
+- docs/SESSION_STATE.md: current task, clean initial Git state, changed files, verification, active-device limitation and next action recorded.
+- docs/TRACEABILITY.md: requirements mapped to camera/call/rail code and unit/device regression evidence.
+- Other docs/config: PRD, ARCHITECTURE, DESIGN_SYSTEM, WIDGET_CATALOG, ANDROID_CAPABILITIES, proposed design tokens and SOS catalog settings reconciled; no new widget type. ride-defaults/feature flags, dependency/build configuration, manifest permissions, key ownership, registry sizes and schema checked 2026-11-22, unchanged.
 
 ## Latest mutating run: 2026-11-20 20:48 IST Original Home styling and confirmation fades
 

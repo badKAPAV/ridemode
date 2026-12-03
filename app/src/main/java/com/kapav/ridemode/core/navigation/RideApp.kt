@@ -30,7 +30,7 @@ private object Destinations {
 }
 
 @Composable
-fun RideApp(viewModel: RideViewModel) {
+fun RideApp(viewModel: RideViewModel, permissionTask: String) {
     val navController = rememberNavController()
     val context = LocalContext.current
     val startRide = { context.startActivity(Intent(context, RideActivity::class.java)) }
@@ -43,6 +43,7 @@ fun RideApp(viewModel: RideViewModel) {
     NavHost(navController = navController, startDestination = Destinations.HOME) {
         composable(Destinations.HOME) {
             HomeScreen(
+                permissionReadiness = { com.kapav.ridemode.feature.home.HomePermissionReadiness(viewModel, permissionTask) },
                 onEditPages = { context.startActivity(Intent(context, PageEditorActivity::class.java)) },
                 onStartRide = {
                     if (Build.VERSION.SDK_INT >= 33 &&

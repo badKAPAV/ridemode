@@ -171,11 +171,7 @@ fun WidgetSettingsDialog(widget: WidgetInstance, onDismiss: () -> Unit, onSave: 
                         }
                         }
                         Button(onClick = { pickContact(null) }, enabled = !busy && config.contacts.size < 6) { Text("Choose contact") }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Direct calling after confirmation", modifier = Modifier.weight(1f))
-                            Switch(config.directCall, onCheckedChange = { draft = WidgetConfigs.sosJson(draft, config.copy(directCall = it)) }, enabled = !busy)
-                        }
-                        Text("By default, a confirmed tap opens the phone dialer. Direct calling asks for call permission; emergency numbers always use the dialer. Names, numbers and thumbnails are saved for this tile; reselect a contact to refresh changed details.")
+                        Text("Confirmed calls ask for call permission and call directly. Emergency numbers and denied permission use the dialer. Names, numbers and thumbnails are saved for this tile; reselect a contact to refresh changed details.")
                     }
                 }
             }

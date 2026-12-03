@@ -1,0 +1,15 @@
+# M2-RIDE-FIELD-FEEDBACK
+
+- Milestone/status: M2 with existing M1 Ride presentation; IN_PROGRESS pending physical-device acceptance.
+- Requirements: M1-RIDE-001, M1-DESIGN-001, M1-QA-001, M2-NAV-001, M2-CONTACT-001, M2-QA-001.
+- Scope: continuous centered idle map, closer idle zoom; confirmed direct SOS calls; bottom rail indicators → time/date → battery → optional Maps → disabled mic → End ride. Preserve expanded-map restore control.
+- Files: GoogleMapsController/IdleMapLocationPolicy, SosFavoritesWidget/WidgetConfigs/WidgetSettingsDialog, RideDashboard/RideRailStatus/RideUiTokens, regression tests and reconciled docs/config.
+- Dependencies/authorization: user ride feedback dated 2026-11-22 delegates implementation; existing LocationManager, Navigation SDK, CALL_PHONE, shared confirmation and Compose tokens. No new dependency/permission/schema/architecture owner.
+- Risks: GPS availability/accuracy, platform call restrictions/denial, battery cost of continuous foreground updates, narrow/large-text rail sizing. Existing emergency-number dialer safeguard retained.
+- Acceptance: idle camera tracks fresh monotonically newer fixes north-up at zoom 17, without starting a route; search/pause/detach/permission loss/end cancel updates and late callbacks. Resume and return to idle restore following. SOS contacts including legacy directCall=false records request CALL_PHONE after confirmation and call directly when granted; emergency/denial use dialer. Confirmation timeout/Back/Cancel do not call. Rail shows live 24-hour HH:mm, stacked DD/MON in thin title text and icon/percent battery; optional Maps setting and disabled mic retained, End at far right. Other placed widgets unchanged. Transparent previous/current/next page controls keep hierarchy and minimum 56 dp targets with tighter padding. Narrow widths permit horizontal rail scrolling rather than overlapping controls.
+- Verification: Gradle unit/lint/debug and instrumentation APK builds, docs validation and diff check; IdleMapLocationPolicyTest freshness/order boundaries. WidgetConfigPersistenceTest includes legacy false config without losing independent saved contacts (device execution required). Physical device must verify moving idle map, search pin freedom, resume/stop/PiP, call permission grant/denial/emergency (no unsolicited real calls), status/time-zone/battery changes, narrow/large-text/Maps-on/off/expanded rail.
+- Results: see docs/SESSION_STATE.md. Device acceptance NOT VERIFIED; leave IN_PROGRESS.
+
+Bottom-bar presentation acceptance is superseded by [M1-RAIL-REFINEMENT](M1-RAIL-REFINEMENT.md), ADR-075: compact page groups, inline DD-MON, matching supplied Roboto Flex status text and vertical battery symbol. Map and SOS acceptance remains unchanged.
+
+Idle-follow restoration is refined by [M2-IDLE-MAP-BROWSING](M2-IDLE-MAP-BROWSING.md), ADR-080: launch follows; idle gestures pause tracking until GPS. Resume/reattach/search return must honor browsing in the retained controller. Other field-feedback scope is unchanged.

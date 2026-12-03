@@ -18,7 +18,9 @@ class WidgetConfigPersistenceTest {
         context.deleteDatabase(name)
         val alice = SosFavorite("alice", "Alice", "+1234567890")
         val bob = SosFavorite("bob", "Bob", "+9876543210")
-        val initial = WidgetConfigs.sosJson("{}", SosTileConfig(listOf(alice)))
+        val initial = WidgetConfigs.sosJson("{}", SosTileConfig(listOf(alice), false))
+        // Existing dialer-only records now honor confirmed direct calling without losing contacts.
+        assertTrue(WidgetConfigs.sos(initial).directCall)
         try {
             val db = Room.databaseBuilder(context, RideDatabase::class.java, name).build()
             try {
@@ -38,7 +40,7 @@ class WidgetConfigPersistenceTest {
                 assertTrue(WidgetConfigs.sos(one.getValue("a").configJson).directCall)
                 assertEquals(listOf(alice), WidgetConfigs.sos(one.getValue("b").configJson).contacts)
                 assertEquals(listOf(alice), WidgetConfigs.sos(reopened.dao().widgets("two").single().configJson).contacts)
-                assertFalse(WidgetConfigs.sos(one.getValue("b").configJson).directCall)
+                assertTrue(WidgetConfigs.sos(one.getValue("b").configJson).directCall)
                 val speed = WidgetConfigs.speedJson("{}", SpeedTileConfig("mph", false))
                 assertEquals(SpeedTileConfig("mph", false), WidgetConfigs.speed(speed))
             } finally { reopened.close() }

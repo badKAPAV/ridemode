@@ -17,7 +17,7 @@ data class SosFavorite(val id: String, val name: String, val number: String, val
         .take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "?" }
 }
 
-data class SosTileConfig(val contacts: List<SosFavorite> = emptyList(), val directCall: Boolean = false)
+data class SosTileConfig(val contacts: List<SosFavorite> = emptyList(), val directCall: Boolean = true)
 
 internal fun validFavoriteNumber(number: String): Boolean =
     number.matches(Regex("^[+]?[0-9]{2,20}$"))
@@ -45,7 +45,8 @@ object WidgetConfigs {
                     item.optString("photo").takeIf { it.isNotBlank() && it.length <= 32768 })
             }
         }
-        return SosTileConfig(if (validFavorites(contacts)) contacts else emptyList(), root.optBoolean("directCall", false))
+        // Legacy directCall=false records now use the requested confirmed-call policy.
+        return SosTileConfig(if (validFavorites(contacts)) contacts else emptyList(), true)
     }
     fun sosJson(original: String, config: SosTileConfig): String {
         require(validFavorites(config.contacts))

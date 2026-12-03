@@ -29,6 +29,7 @@ private val Context.ridePreferences by preferencesDataStore("ride_preferences")
 enum class OledSaverStyle { CLASSIC, ROW }
 
 data class RidePreferences(
+    val themeMode: RideThemeMode = RideThemeMode.DARK,
     val keepAwake: Boolean = true,
     val saverEnabled: Boolean = false,
     val saverDelaySeconds: Int = 30,
@@ -53,6 +54,8 @@ class RideRepository private constructor(private val context: Context) {
     val pages: Flow<List<PageWithWidgets>> = dao.observePages()
 
     private object Keys {
+        val dismissedPermissionTask = stringPreferencesKey("dismissed_permission_task")
+        val themeMode = stringPreferencesKey("ride_theme_mode")
         val keepAwake = booleanPreferencesKey("keep_awake")
         val saverEnabled = booleanPreferencesKey("saver_enabled")
         val saverDelay = intPreferencesKey("saver_delay_seconds")
@@ -68,8 +71,14 @@ class RideRepository private constructor(private val context: Context) {
         val rowHeight = intPreferencesKey("row_height_dp")
     }
 
+    internal val permissionSetup: Flow<PermissionSetupState> = context.ridePreferences.data.map { p ->
+        PermissionSetupState(p[Keys.dismissedPermissionTask].orEmpty())
+    }
+    suspend fun dismissPermissionSetup(task: String) = context.ridePreferences.edit { it[Keys.dismissedPermissionTask] = task }
+
     val preferences: Flow<RidePreferences> = context.ridePreferences.data.map { p ->
         RidePreferences(
+            themeMode = RideThemeMode.fromStored(p[Keys.themeMode]),
             keepAwake = p[Keys.keepAwake] ?: true,
             saverEnabled = p[Keys.saverEnabled] ?: false,
             saverDelaySeconds = p[Keys.saverDelay] ?: 30,
@@ -88,6 +97,9 @@ class RideRepository private constructor(private val context: Context) {
                 ?: RideGridConstraints.DEFAULT_ROW_HEIGHT_DP
         )
     }
+
+    suspend fun setThemeMode(value: RideThemeMode) =
+        context.ridePreferences.edit { it[Keys.themeMode] = value.name }
 
     suspend fun setSaverEnabled(value: Boolean) = context.ridePreferences.edit { it[Keys.saverEnabled] = value }
     suspend fun setKeepAwake(value: Boolean) = context.ridePreferences.edit { it[Keys.keepAwake] = value }

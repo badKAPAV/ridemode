@@ -19,6 +19,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -33,6 +36,9 @@ class RideViewModel @Inject constructor(
     private val speedRepository: SpeedRepository,
     private val turnGuidanceRepository: TurnGuidanceRepository
 ) : ViewModel() {
+    internal val permissionSetup = repository.permissionSetup
+    fun hasNotificationAccess() = media.hasAccess()
+    fun dismissPermissionSetup(task: String) { viewModelScope.launch { repository.dismissPermissionSetup(task) } }
     val speed = speedRepository.state
     private var speedForeground = false
     private var speedEnabled = false
@@ -66,7 +72,9 @@ class RideViewModel @Inject constructor(
     val maxColumns = repository.preferences.map { repository.maxColumns(it.rowHeightDp) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000),
             repository.maxColumns(RidePreferences().rowHeightDp))
-    val pages = repository.pages.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private val _pagesLoaded = MutableStateFlow(false)
+    val pagesLoaded = _pagesLoaded.asStateFlow()
+    val pages = repository.pages.onEach { _pagesLoaded.value = true }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val preferences = repository.preferences.stateIn(viewModelScope,
         SharingStarted.WhileSubscribed(5_000), RidePreferences())
 
@@ -95,6 +103,7 @@ class RideViewModel @Inject constructor(
     suspend fun setReduceBrightness(value: Boolean) = repository.setReduceBrightness(value)
     suspend fun setReducedMotion(value: Boolean) = repository.setReducedMotion(value)
     suspend fun setPrivacyMode(value: Boolean) = repository.setPrivacyMode(value)
+    suspend fun setThemeMode(value: com.kapav.ridemode.data.RideThemeMode) = repository.setThemeMode(value)
     suspend fun setShowMapsShortcut(value: Boolean) = repository.setShowMapsShortcut(value)
     suspend fun setRideStartAnimation(value: Boolean) = repository.setRideStartAnimation(value)
     suspend fun readPreferences() = repository.readPreferences()

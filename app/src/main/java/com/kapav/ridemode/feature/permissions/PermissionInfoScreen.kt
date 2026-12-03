@@ -37,12 +37,7 @@ fun PermissionInfoScreen(onBack: () -> Unit) {
         RideInfoCard("Music and messages", "Allow notification access to control music and show messages.",
             PhosphorIcons.Fill.MusicNotes, tone = RideCardTone.SECONDARY,
             actionLabel = "Manage notification access", onAction = {
-                val listeners = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                if (Build.VERSION.SDK_INT >= 30) openAccessSettings(context,
-                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
-                        Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
-                        ComponentName(context, RideMediaListenerService::class.java).flattenToString()), listeners)
-                else openAccessSettings(context, listeners)
+                openNotificationListenerSettings(context)
             })
         RideInfoCard("Calls", "Allow call history to see recent calls. Calling needs separate permission.",
             PhosphorIcons.Fill.Phone, tone = RideCardTone.TERTIARY,
@@ -61,7 +56,7 @@ fun PermissionInfoScreen(onBack: () -> Unit) {
     }
 }
 
-private fun openAccessSettings(context: Context, vararg preferred: Intent) {
+internal fun openAccessSettings(context: Context, vararg preferred: Intent) {
     val appDetails = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
         Uri.parse("package:${context.packageName}"))
     for (intent in preferred.toList() + appDetails) {
@@ -70,4 +65,13 @@ private fun openAccessSettings(context: Context, vararg preferred: Intent) {
         catch (_: SecurityException) { /* Some system builds restrict individual Settings actions. */ }
     }
     Toast.makeText(context, "Open Ridemode permissions in Android Settings", Toast.LENGTH_SHORT).show()
+}
+
+internal fun openNotificationListenerSettings(context: Context) {
+    val listeners = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+    if (Build.VERSION.SDK_INT >= 30) openAccessSettings(context,
+        Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
+            Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+            ComponentName(context, RideMediaListenerService::class.java).flattenToString()), listeners)
+    else openAccessSettings(context, listeners)
 }

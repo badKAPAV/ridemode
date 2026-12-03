@@ -13,8 +13,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
-fun RideTheme(forceDark: Boolean = false, content: @Composable () -> Unit) {
-    val dark = forceDark || isSystemInDarkTheme()
+fun RideTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val dark = darkTheme
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val colors = remember(context, configuration, dark) { when {
